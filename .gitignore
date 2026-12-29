@@ -1,0 +1,50 @@
+# Data: keep only the README and the split files in git
+data/*
+!data/README.md
+!data/splits/
+
+# Model weights and training outputs
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Rasters, arrays and archives
+*.tif
+*.tiff
+*.jp2
+*.npy
+*.npz
+*.zip
+*.tar
+*.tar.gz
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+
+# Local notes and private files
+private/
+
+# Python and tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db

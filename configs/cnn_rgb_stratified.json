@@ -1,0 +1,43 @@
+{
+  "model_family": "cnn",
+  "data_root": "data/raw/EuroSAT_MS",
+  "split_csv": "data/splits/stratified_random_v1.csv",
+  "require_disjoint_groups": false,
+  "bands": [
+    "B04",
+    "B03",
+    "B02"
+  ],
+  "seed": 42,
+  "output_root": "results/runs",
+  "checkpoint_root": "checkpoints",
+  "model": {
+    "type": "eurosat_cnn",
+    "params": {
+      "channels": [
+        32,
+        64,
+        128,
+        256
+      ],
+      "convs_per_stage": 2,
+      "dropout": 0.2
+    }
+  },
+  "training": {
+    "epochs": 25,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "min_lr": 0.00001,
+    "early_stopping_patience": 7,
+    "augment": true,
+    "device": "auto",
+    "deterministic": false
+  },
+  "io": {
+    "max_workers": 8,
+    "preload": true,
+    "num_workers": 0
+  }
+}

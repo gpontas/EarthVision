@@ -1,0 +1,24 @@
+{
+  "model_family": "baseline",
+  "data_root": "data/raw/EuroSAT_MS",
+  "split_csv": "data/splits/stratified_random_v1.csv",
+  "require_disjoint_groups": false,
+  "bands": [
+    "B04",
+    "B03",
+    "B02"
+  ],
+  "seed": 42,
+  "output_root": "results/runs",
+  "checkpoint_root": "checkpoints",
+  "model": {
+    "type": "rf",
+    "params": {
+      "n_estimators": 200,
+      "n_jobs": 4
+    }
+  },
+  "io": {
+    "max_workers": 8
+  }
+}

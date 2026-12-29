@@ -1,0 +1,296 @@
+{
+  "config": {
+    "data_root": "data/raw/EuroSAT_MS",
+    "output_dir": "data/splits",
+    "metadata_filename": "splits_metadata.json",
+    "seed": 42,
+    "stratified_random": {
+      "filename": "stratified_random_v1.csv",
+      "train_ratio": 0.7,
+      "val_ratio": 0.15,
+      "test_ratio": 0.15
+    },
+    "spatial_group": {
+      "filename": "spatial_utm25km_v1.csv",
+      "block_size_m": 25000.0,
+      "n_outer_splits": 20,
+      "train_folds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "holdout_splits": 2,
+      "class_ratio_tolerance": 0.05
+    }
+  },
+  "config_path": "configs/splits_v1.json",
+  "command": "python -m earthvision.splits --config configs/splits_v1.json",
+  "git_commit": "9e655ed13b124e359a67cf1e2fc409780bb1c504",
+  "python_version": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "library_versions": {
+    "numpy": "2.5.5",
+    "rasterio": "1.5.2",
+    "scikit_learn": "1.8.0"
+  },
+  "csv_columns": [
+    "sample_id",
+    "rel_path",
+    "label",
+    "label_idx",
+    "split",
+    "crs",
+    "centroid_x",
+    "centroid_y",
+    "spatial_group"
+  ],
+  "splits": {
+    "stratified_random": {
+      "file": "data/splits/stratified_random_v1.csv",
+      "summary": {
+        "total": 27000,
+        "split_counts": {
+          "train": 18900,
+          "val": 4050,
+          "test": 4050
+        },
+        "class_counts_by_split": {
+          "train": {
+            "AnnualCrop": 2100,
+            "Forest": 2100,
+            "HerbaceousVegetation": 2100,
+            "Highway": 1750,
+            "Industrial": 1750,
+            "Pasture": 1400,
+            "PermanentCrop": 1750,
+            "Residential": 2100,
+            "River": 1750,
+            "SeaLake": 2100
+          },
+          "val": {
+            "AnnualCrop": 450,
+            "Forest": 450,
+            "HerbaceousVegetation": 450,
+            "Highway": 375,
+            "Industrial": 375,
+            "Pasture": 300,
+            "PermanentCrop": 375,
+            "Residential": 450,
+            "River": 375,
+            "SeaLake": 450
+          },
+          "test": {
+            "AnnualCrop": 450,
+            "Forest": 450,
+            "HerbaceousVegetation": 450,
+            "Highway": 375,
+            "Industrial": 375,
+            "Pasture": 300,
+            "PermanentCrop": 375,
+            "Residential": 450,
+            "River": 375,
+            "SeaLake": 450
+          }
+        },
+        "class_ratios_by_split": {
+          "train": {
+            "AnnualCrop": 0.7,
+            "Forest": 0.7,
+            "HerbaceousVegetation": 0.7,
+            "Highway": 0.7,
+            "Industrial": 0.7,
+            "Pasture": 0.7,
+            "PermanentCrop": 0.7,
+            "Residential": 0.7,
+            "River": 0.7,
+            "SeaLake": 0.7
+          },
+          "val": {
+            "AnnualCrop": 0.15,
+            "Forest": 0.15,
+            "HerbaceousVegetation": 0.15,
+            "Highway": 0.15,
+            "Industrial": 0.15,
+            "Pasture": 0.15,
+            "PermanentCrop": 0.15,
+            "Residential": 0.15,
+            "River": 0.15,
+            "SeaLake": 0.15
+          },
+          "test": {
+            "AnnualCrop": 0.15,
+            "Forest": 0.15,
+            "HerbaceousVegetation": 0.15,
+            "Highway": 0.15,
+            "Industrial": 0.15,
+            "Pasture": 0.15,
+            "PermanentCrop": 0.15,
+            "Residential": 0.15,
+            "River": 0.15,
+            "SeaLake": 0.15
+          }
+        },
+        "group_counts_by_split": {
+          "train": 1692,
+          "val": 1135,
+          "test": 1105
+        }
+      },
+      "cross_split_proximity": {
+        "val_to_train": {
+          "count": 4050,
+          "min_m": 97.62,
+          "p05_m": 649.31,
+          "median_m": 995.11,
+          "under_640m": 105,
+          "under_640m_pct": 2.59,
+          "under_1000m": 2028,
+          "under_1000m_pct": 50.07,
+          "under_5000m": 3757,
+          "under_5000m_pct": 92.77
+        },
+        "test_to_train": {
+          "count": 4050,
+          "min_m": 28.46,
+          "p05_m": 649.26,
+          "median_m": 937.48,
+          "under_640m": 124,
+          "under_640m_pct": 3.06,
+          "under_1000m": 2071,
+          "under_1000m_pct": 51.14,
+          "under_5000m": 3740,
+          "under_5000m_pct": 92.35
+        }
+      }
+    },
+    "spatial_utm25km": {
+      "file": "data/splits/spatial_utm25km_v1.csv",
+      "summary": {
+        "total": 27000,
+        "split_counts": {
+          "train": 19012,
+          "val": 3994,
+          "test": 3994
+        },
+        "class_counts_by_split": {
+          "train": {
+            "AnnualCrop": 2138,
+            "Forest": 2100,
+            "HerbaceousVegetation": 2100,
+            "Highway": 1750,
+            "Industrial": 1750,
+            "Pasture": 1406,
+            "PermanentCrop": 1787,
+            "Residential": 2100,
+            "River": 1750,
+            "SeaLake": 2131
+          },
+          "val": {
+            "AnnualCrop": 431,
+            "Forest": 450,
+            "HerbaceousVegetation": 450,
+            "Highway": 375,
+            "Industrial": 375,
+            "Pasture": 297,
+            "PermanentCrop": 356,
+            "Residential": 450,
+            "River": 375,
+            "SeaLake": 435
+          },
+          "test": {
+            "AnnualCrop": 431,
+            "Forest": 450,
+            "HerbaceousVegetation": 450,
+            "Highway": 375,
+            "Industrial": 375,
+            "Pasture": 297,
+            "PermanentCrop": 357,
+            "Residential": 450,
+            "River": 375,
+            "SeaLake": 434
+          }
+        },
+        "class_ratios_by_split": {
+          "train": {
+            "AnnualCrop": 0.712667,
+            "Forest": 0.7,
+            "HerbaceousVegetation": 0.7,
+            "Highway": 0.7,
+            "Industrial": 0.7,
+            "Pasture": 0.703,
+            "PermanentCrop": 0.7148,
+            "Residential": 0.7,
+            "River": 0.7,
+            "SeaLake": 0.710333
+          },
+          "val": {
+            "AnnualCrop": 0.143667,
+            "Forest": 0.15,
+            "HerbaceousVegetation": 0.15,
+            "Highway": 0.15,
+            "Industrial": 0.15,
+            "Pasture": 0.1485,
+            "PermanentCrop": 0.1424,
+            "Residential": 0.15,
+            "River": 0.15,
+            "SeaLake": 0.145
+          },
+          "test": {
+            "AnnualCrop": 0.143667,
+            "Forest": 0.15,
+            "HerbaceousVegetation": 0.15,
+            "Highway": 0.15,
+            "Industrial": 0.15,
+            "Pasture": 0.1485,
+            "PermanentCrop": 0.1428,
+            "Residential": 0.15,
+            "River": 0.15,
+            "SeaLake": 0.144667
+          }
+        },
+        "group_counts_by_split": {
+          "train": 1244,
+          "val": 281,
+          "test": 282
+        }
+      },
+      "cross_split_proximity": {
+        "val_to_train": {
+          "count": 3994,
+          "min_m": 523.86,
+          "p05_m": 1451.66,
+          "median_m": 8167.21,
+          "under_640m": 3,
+          "under_640m_pct": 0.08,
+          "under_1000m": 109,
+          "under_1000m_pct": 2.73,
+          "under_5000m": 1074,
+          "under_5000m_pct": 26.89
+        },
+        "test_to_train": {
+          "count": 3994,
+          "min_m": 339.25,
+          "p05_m": 1838.65,
+          "median_m": 9392.27,
+          "under_640m": 3,
+          "under_640m_pct": 0.08,
+          "under_1000m": 80,
+          "under_1000m_pct": 2.0,
+          "under_5000m": 967,
+          "under_5000m_pct": 24.21
+        }
+      }
+    }
+  }
+}

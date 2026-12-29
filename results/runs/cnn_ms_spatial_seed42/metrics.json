@@ -1,0 +1,216 @@
+{
+  "run_id": "cnn_ms_spatial_seed42",
+  "split": "val",
+  "model_family": "cnn",
+  "model_type": "eurosat_cnn",
+  "best_epoch": 20,
+  "total_epochs_run": 25,
+  "best_val_loss": 0.07850945943257173,
+  "num_samples": 3994,
+  "accuracy": 0.9784677015523285,
+  "macro_f1": 0.9775474035165417,
+  "weighted_f1": 0.9784739792515854,
+  "class_names": [
+    "AnnualCrop",
+    "Forest",
+    "HerbaceousVegetation",
+    "Highway",
+    "Industrial",
+    "Pasture",
+    "PermanentCrop",
+    "Residential",
+    "River",
+    "SeaLake"
+  ],
+  "per_class": {
+    "AnnualCrop": {
+      "precision": 0.9906103286384976,
+      "recall": 0.9791183294663574,
+      "f1": 0.9848308051341891,
+      "support": 431
+    },
+    "Forest": {
+      "precision": 0.9977777777777778,
+      "recall": 0.9977777777777778,
+      "f1": 0.9977777777777778,
+      "support": 450
+    },
+    "HerbaceousVegetation": {
+      "precision": 0.9662921348314607,
+      "recall": 0.9555555555555556,
+      "f1": 0.9608938547486033,
+      "support": 450
+    },
+    "Highway": {
+      "precision": 0.978021978021978,
+      "recall": 0.9493333333333334,
+      "f1": 0.9634641407307172,
+      "support": 375
+    },
+    "Industrial": {
+      "precision": 0.9736842105263158,
+      "recall": 0.9866666666666667,
+      "f1": 0.9801324503311258,
+      "support": 375
+    },
+    "Pasture": {
+      "precision": 0.9695945945945946,
+      "recall": 0.9663299663299664,
+      "f1": 0.9679595278246206,
+      "support": 297
+    },
+    "PermanentCrop": {
+      "precision": 0.940379403794038,
+      "recall": 0.9747191011235955,
+      "f1": 0.9572413793103448,
+      "support": 356
+    },
+    "Residential": {
+      "precision": 0.9888392857142857,
+      "recall": 0.9844444444444445,
+      "f1": 0.9866369710467706,
+      "support": 450
+    },
+    "River": {
+      "precision": 0.9711286089238845,
+      "recall": 0.9866666666666667,
+      "f1": 0.9788359788359788,
+      "support": 375
+    },
+    "SeaLake": {
+      "precision": 0.9977011494252873,
+      "recall": 0.9977011494252873,
+      "f1": 0.9977011494252873,
+      "support": 435
+    }
+  },
+  "confusion_matrix": [
+    [
+      422,
+      0,
+      4,
+      0,
+      0,
+      1,
+      4,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      449,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      430,
+      1,
+      1,
+      5,
+      10,
+      0,
+      2,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      356,
+      3,
+      1,
+      8,
+      3,
+      3,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      2,
+      370,
+      0,
+      0,
+      2,
+      1,
+      0
+    ],
+    [
+      1,
+      0,
+      7,
+      0,
+      0,
+      287,
+      0,
+      0,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      2,
+      0,
+      1,
+      2,
+      347,
+      0,
+      2,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      2,
+      5,
+      0,
+      0,
+      443,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      370,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      434
+    ]
+  ],
+  "timing": {
+    "standardizer_fit_s": 55.3216,
+    "dataset_setup_s": 61.2934,
+    "train_wall_time_s": 3300.8952,
+    "val_eval_wall_time_s": 9.6929,
+    "total_wall_time_s": 3431.0719
+  }
+}

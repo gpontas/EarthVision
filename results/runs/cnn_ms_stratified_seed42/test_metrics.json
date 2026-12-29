@@ -1,0 +1,358 @@
+{
+  "run_id": "cnn_ms_stratified_seed42",
+  "split": "test",
+  "split_csv": "data/splits/stratified_random_v1.csv",
+  "require_disjoint_groups": false,
+  "model_family": "cnn",
+  "model_type": "eurosat_cnn",
+  "bands": [
+    "B01",
+    "B02",
+    "B03",
+    "B04",
+    "B05",
+    "B06",
+    "B07",
+    "B08",
+    "B09",
+    "B10",
+    "B11",
+    "B12",
+    "B8A"
+  ],
+  "seed": 42,
+  "device": "cpu",
+  "torch_num_threads": 4,
+  "checkpoint_path": "checkpoints/cnn_ms_stratified_seed42/best.pt",
+  "checkpoint_git_commit": "eb06317f1e95705cc9e6abdf033d5f5d3639047d",
+  "eval_git_commit": "f8ab229f9652608657b0bfd766463bced66f7c86",
+  "eval_git_dirty": true,
+  "eval_timestamp_utc": "2026-12-18T06:49:02.305343Z",
+  "command": "python -m earthvision.evaluate --checkpoint checkpoints/cnn_ms_stratified_seed42/best.pt --split test --allow-test --benchmark-inference --error-gallery",
+  "python_version": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "library_versions": {
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "scikit_learn": "1.8.0",
+    "rasterio": "1.5.2",
+    "matplotlib": "3.11.2"
+  },
+  "eval_wall_time_s": 20.8048,
+  "checkpoint_epoch": 25,
+  "loss": 0.048546432906333835,
+  "num_samples": 4050,
+  "accuracy": 0.9851851851851852,
+  "macro_f1": 0.9846631524061108,
+  "weighted_f1": 0.985186990211097,
+  "class_names": [
+    "AnnualCrop",
+    "Forest",
+    "HerbaceousVegetation",
+    "Highway",
+    "Industrial",
+    "Pasture",
+    "PermanentCrop",
+    "Residential",
+    "River",
+    "SeaLake"
+  ],
+  "per_class": {
+    "AnnualCrop": {
+      "precision": 0.9629629629629629,
+      "recall": 0.9822222222222222,
+      "f1": 0.9724972497249725,
+      "support": 450
+    },
+    "Forest": {
+      "precision": 0.9955654101995566,
+      "recall": 0.9977777777777778,
+      "f1": 0.9966703662597114,
+      "support": 450
+    },
+    "HerbaceousVegetation": {
+      "precision": 0.9843400447427293,
+      "recall": 0.9777777777777777,
+      "f1": 0.9810479375696767,
+      "support": 450
+    },
+    "Highway": {
+      "precision": 0.9786666666666667,
+      "recall": 0.9786666666666667,
+      "f1": 0.9786666666666667,
+      "support": 375
+    },
+    "Industrial": {
+      "precision": 0.9946091644204852,
+      "recall": 0.984,
+      "f1": 0.9892761394101877,
+      "support": 375
+    },
+    "Pasture": {
+      "precision": 0.9733333333333334,
+      "recall": 0.9733333333333334,
+      "f1": 0.9733333333333334,
+      "support": 300
+    },
+    "PermanentCrop": {
+      "precision": 0.9836956521739131,
+      "recall": 0.9653333333333334,
+      "f1": 0.9744279946164199,
+      "support": 375
+    },
+    "Residential": {
+      "precision": 0.9846491228070176,
+      "recall": 0.9977777777777778,
+      "f1": 0.9911699779249448,
+      "support": 450
+    },
+    "River": {
+      "precision": 0.9919786096256684,
+      "recall": 0.9893333333333333,
+      "f1": 0.9906542056074766,
+      "support": 375
+    },
+    "SeaLake": {
+      "precision": 1.0,
+      "recall": 0.9977777777777778,
+      "f1": 0.9988876529477196,
+      "support": 450
+    }
+  },
+  "confusion_matrix": [
+    [
+      442,
+      0,
+      3,
+      2,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      449,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      1,
+      440,
+      0,
+      0,
+      4,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      367,
+      1,
+      2,
+      2,
+      1,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      3,
+      369,
+      0,
+      0,
+      3,
+      0,
+      0
+    ],
+    [
+      7,
+      0,
+      0,
+      0,
+      0,
+      292,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      0,
+      4,
+      1,
+      0,
+      1,
+      362,
+      2,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      449,
+      0,
+      0
+    ],
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      371,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      449
+    ]
+  ],
+  "top_confusions": [
+    {
+      "true_label": "Pasture",
+      "pred_label": "AnnualCrop",
+      "count": 7,
+      "row_pct": 2.3333
+    },
+    {
+      "true_label": "HerbaceousVegetation",
+      "pred_label": "AnnualCrop",
+      "count": 4,
+      "row_pct": 0.8889
+    },
+    {
+      "true_label": "HerbaceousVegetation",
+      "pred_label": "Pasture",
+      "count": 4,
+      "row_pct": 0.8889
+    },
+    {
+      "true_label": "PermanentCrop",
+      "pred_label": "AnnualCrop",
+      "count": 4,
+      "row_pct": 1.0667
+    },
+    {
+      "true_label": "PermanentCrop",
+      "pred_label": "HerbaceousVegetation",
+      "count": 4,
+      "row_pct": 1.0667
+    },
+    {
+      "true_label": "AnnualCrop",
+      "pred_label": "HerbaceousVegetation",
+      "count": 3,
+      "row_pct": 0.6667
+    },
+    {
+      "true_label": "AnnualCrop",
+      "pred_label": "PermanentCrop",
+      "count": 3,
+      "row_pct": 0.6667
+    },
+    {
+      "true_label": "Industrial",
+      "pred_label": "Highway",
+      "count": 3,
+      "row_pct": 0.8
+    },
+    {
+      "true_label": "Industrial",
+      "pred_label": "Residential",
+      "count": 3,
+      "row_pct": 0.8
+    },
+    {
+      "true_label": "AnnualCrop",
+      "pred_label": "Highway",
+      "count": 2,
+      "row_pct": 0.4444
+    }
+  ],
+  "inference_benchmark": {
+    "scope": "model_forward_only",
+    "excludes": [
+      "geotiff_io",
+      "band_standardization"
+    ],
+    "timing_method": "time.perf_counter with torch.inference_mode on CPU",
+    "hardware": {
+      "platform": "Windows-11-10.0.26200-SP0",
+      "machine": "AMD64",
+      "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+      "cpu_count": 8,
+      "device": "cpu",
+      "torch_num_threads": 4
+    },
+    "batches": {
+      "batch_1": {
+        "batch_size": 1,
+        "input_shape": [
+          1,
+          13,
+          64,
+          64
+        ],
+        "warmup_iters": 10,
+        "timed_iters": 50,
+        "mean_ms_per_batch": 3.7486,
+        "std_ms_per_batch": 0.5984,
+        "median_ms_per_batch": 3.5782,
+        "mean_ms_per_patch": 3.7486,
+        "median_ms_per_patch": 3.5782,
+        "patches_per_sec": 266.77
+      },
+      "batch_64": {
+        "batch_size": 64,
+        "input_shape": [
+          64,
+          13,
+          64,
+          64
+        ],
+        "warmup_iters": 10,
+        "timed_iters": 50,
+        "mean_ms_per_batch": 101.8469,
+        "std_ms_per_batch": 11.4764,
+        "median_ms_per_batch": 102.4634,
+        "mean_ms_per_patch": 1.5914,
+        "median_ms_per_patch": 1.601,
+        "patches_per_sec": 628.39
+      }
+    }
+  }
+}

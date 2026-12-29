@@ -1,0 +1,62 @@
+{
+  "run_id": "baseline_rgb_spatial",
+  "config": {
+    "model_family": "baseline",
+    "data_root": "data/raw/EuroSAT_MS",
+    "split_csv": "data/splits/spatial_utm25km_v1.csv",
+    "require_disjoint_groups": true,
+    "bands": [
+      "B04",
+      "B03",
+      "B02"
+    ],
+    "seed": 42,
+    "output_root": "results/runs",
+    "checkpoint_root": "checkpoints",
+    "model": {
+      "type": "rf",
+      "params": {
+        "n_estimators": 200,
+        "n_jobs": 4
+      }
+    },
+    "io": {
+      "max_workers": 8
+    }
+  },
+  "config_path": "configs/baseline_rgb_spatial.json",
+  "command": "python -m earthvision.train --config configs/baseline_rgb_spatial.json",
+  "git_commit": "054a3df0de4ff1116bbf767ca6dcf0ee1b211d99",
+  "git_dirty": true,
+  "timestamp_utc": "2026-12-17T15:23:13.470276Z",
+  "python_version": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu_count": 8,
+  "device": "cpu",
+  "torch_num_threads": 4,
+  "library_versions": {
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "scikit_learn": "1.8.0",
+    "rasterio": "1.5.2",
+    "matplotlib": "3.11.2"
+  },
+  "checkpoint_path": "checkpoints/baseline_rgb_spatial/model.pkl",
+  "feature_names": [
+    "B04_mean",
+    "B04_std",
+    "B04_p10",
+    "B04_p50",
+    "B04_p90",
+    "B03_mean",
+    "B03_std",
+    "B03_p10",
+    "B03_p50",
+    "B03_p90",
+    "B02_mean",
+    "B02_std",
+    "B02_p10",
+    "B02_p50",
+    "B02_p90"
+  ]
+}

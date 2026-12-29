@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "earthvision"
+version = "0.1.0"
+description = "Land-cover classification of Sentinel-2 multispectral patches (EuroSAT): RGB vs multispectral."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+# Direct dependencies, unpinned here. Exact versions are pinned in requirements.txt
+# (generated with `pip freeze --exclude-editable` after a successful install).
+dependencies = [
+    "numpy",
+    "torch",
+    "scikit-learn",
+    "matplotlib",
+    "rasterio",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "data: needs the real EuroSAT dataset in data/raw (skipped when absent)",
+]

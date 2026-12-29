@@ -1,0 +1,66 @@
+{
+  "run_id": "cnn_rgb_stratified_seed42",
+  "config": {
+    "model_family": "cnn",
+    "data_root": "data/raw/EuroSAT_MS",
+    "split_csv": "data/splits/stratified_random_v1.csv",
+    "require_disjoint_groups": false,
+    "bands": [
+      "B04",
+      "B03",
+      "B02"
+    ],
+    "seed": 42,
+    "output_root": "results/runs",
+    "checkpoint_root": "checkpoints",
+    "model": {
+      "type": "eurosat_cnn",
+      "params": {
+        "channels": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "convs_per_stage": 2,
+        "dropout": 0.2
+      }
+    },
+    "training": {
+      "epochs": 25,
+      "batch_size": 64,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001,
+      "min_lr": 1e-05,
+      "early_stopping_patience": 7,
+      "augment": true,
+      "device": "auto",
+      "deterministic": false
+    },
+    "io": {
+      "max_workers": 8,
+      "preload": true,
+      "num_workers": 0
+    }
+  },
+  "config_path": "configs/cnn_rgb_stratified.json",
+  "command": "python -m earthvision.train --config configs/cnn_rgb_stratified.json --seed 42",
+  "git_commit": "eb06317f1e95705cc9e6abdf033d5f5d3639047d",
+  "git_dirty": false,
+  "timestamp_utc": "2026-12-17T18:33:24.478060Z",
+  "python_version": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu_count": 8,
+  "device": "cpu",
+  "torch_num_threads": 4,
+  "library_versions": {
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "scikit_learn": "1.8.0",
+    "rasterio": "1.5.2",
+    "matplotlib": "3.11.2"
+  },
+  "checkpoint_path": "checkpoints/cnn_rgb_stratified_seed42/best.pt",
+  "num_parameters": 1175786,
+  "standardizer_path": "results/runs/cnn_rgb_stratified_seed42/standardizer.json"
+}

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Pytest (Ubuntu, Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+
+      - name: Install CPU PyTorch and package
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -e ".[dev]"
+
+      - name: Verify CPU PyTorch and rasterio imports
+        run: |
+          python -c "import torch, rasterio; print('torch:', torch.__version__, 'rasterio:', rasterio.__version__); assert '+cpu' in torch.__version__, f'Expected CPU PyTorch build, got {torch.__version__}'"
+
+      - name: Run unit and integration tests (no dataset required)
+        run: python -m pytest -q -m "not data"
+
+      - name: Smoke-check CLI entry points
+        run: |
+          python -m earthvision.splits --help > /dev/null
+          python -m earthvision.train --help > /dev/null
+          python -m earthvision.evaluate --help > /dev/null
+          python -m earthvision.predict --help > /dev/null
+          python -m earthvision.visualize --help > /dev/null
+
+  docker:
+    name: Docker build and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t earthvision:ci .
+
+      - name: Verify CPU PyTorch and rasterio in container
+        run: |
+          docker run --rm earthvision:ci python -c "import torch, rasterio; print('torch:', torch.__version__, 'rasterio:', rasterio.__version__); assert '+cpu' in torch.__version__, f'Expected CPU PyTorch build, got {torch.__version__}'"
+
+      - name: Run non-data tests in container
+        run: docker run --rm earthvision:ci python -m pytest -q -m "not data" -o cache_dir=/tmp/.pytest_cache
+
+      - name: Smoke-check default container command
+        run: docker run --rm earthvision:ci > /dev/null
