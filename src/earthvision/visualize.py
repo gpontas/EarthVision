@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
+import csv
 import json
 import math
 from pathlib import Path
@@ -10,8 +12,10 @@ from typing import Any, Mapping, Sequence
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 import numpy as np
 import rasterio
+from rasterio.warp import transform as warp_transform
 
 from earthvision.evaluate import load_predictions_csv
 from earthvision.preprocessing import (
@@ -29,6 +33,7 @@ _SPATIAL_SPLIT_NAME = "spatial_utm25km_v1.csv"
 _COLOR_BLUE = "#0072B2"
 _COLOR_ORANGE = "#E69F00"
 _COLOR_VERMILION = "#D55E00"
+_COLOR_GREEN = "#009E73"
 
 
 def _validate_positive_int(value: int, name: str) -> int:
@@ -791,6 +796,364 @@ def plot_rgb_vs_ms_disagreements(
     return out_path
 
 
+def _load_split_spatial_meta(split_csv: Path) -> dict[str, dict[str, Any]]:
+    path = Path(split_csv)
+    if not path.is_file():
+        raise FileNotFoundError(f"Split CSV not found: {path}")
+    required = {"sample_id", "label", "crs", "centroid_x", "centroid_y", "spatial_group"}
+    meta: dict[str, dict[str, Any]] = {}
+    with path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        missing = sorted(required - set(reader.fieldnames or ()))
+        if missing:
+            raise ValueError(f"Split CSV {path} is missing required columns: {missing}.")
+        for row in reader:
+            sid = str(row["sample_id"])
+            if sid in meta:
+                raise ValueError(f"Duplicate sample_id {sid!r} in split CSV {path}.")
+            meta[sid] = {
+                "label": str(row["label"]),
+                "crs": str(row["crs"]),
+                "centroid_x": float(row["centroid_x"]),
+                "centroid_y": float(row["centroid_y"]),
+                "spatial_group": str(row["spatial_group"]),
+            }
+    if not meta:
+        raise ValueError(f"Split CSV {path} contains no rows.")
+    return meta
+
+
+def plot_hero_crop_vs_river(
+    rgb_predictions_csv: Path,
+    ms_predictions_csv: Path,
+    split_csv: Path,
+    data_dir: Path,
+    output_path: Path,
+    *,
+    sample_id: str = "PermanentCrop/PermanentCrop_1940",
+    rgb_scale_dn: float = 2750.0,
+    nir_scale_dn: float = 3500.0,
+    overwrite: bool = False,
+) -> Path:
+    """Plot a 2-panel hero image comparing RGB and NIR False-Color views of one patch.
+
+    Args:
+        rgb_predictions_csv: Path to the RGB model's ``test_predictions.csv``.
+        ms_predictions_csv: Path to the 13-band MS model's ``test_predictions.csv``.
+        split_csv: Path to the spatial split CSV containing ``spatial_group``.
+        data_dir: Root directory containing the 13-band EuroSAT GeoTIFF patches.
+        output_path: Destination ``.png`` path.
+        sample_id: Target patch identifier present in all three CSV files.
+        rgb_scale_dn: Linear reflectance DN divisor for True-Color RGB display.
+        nir_scale_dn: Linear reflectance DN divisor for NIR False-Color display.
+        overwrite: When ``False``, raises ``FileExistsError`` if ``output_path`` exists.
+
+    Returns:
+        Written ``Path``.
+
+    Raises:
+        FileExistsError: If ``output_path`` exists and ``overwrite`` is ``False``.
+        FileNotFoundError: If any input CSV, ``data_dir``, or the GeoTIFF patch is missing.
+        ValueError: If ``sample_id`` is missing or true labels disagree across CSVs.
+    """
+    out_path = _check_overwrite(output_path, overwrite=overwrite)
+    root = Path(data_dir)
+    if not root.is_dir():
+        raise FileNotFoundError(f"Dataset root directory does not exist: {root}")
+
+    rgb_rows = {r["sample_id"]: r for r in load_predictions_csv(Path(rgb_predictions_csv))}
+    ms_rows = {r["sample_id"]: r for r in load_predictions_csv(Path(ms_predictions_csv))}
+    split_meta = _load_split_spatial_meta(split_csv)
+
+    for label, mapping in (("RGB CSV", rgb_rows), ("MS CSV", ms_rows), ("split CSV", split_meta)):
+        if sample_id not in mapping:
+            raise ValueError(f"sample_id {sample_id!r} not found in {label}.")
+
+    r_rgb = rgb_rows[sample_id]
+    r_ms = ms_rows[sample_id]
+    s_meta = split_meta[sample_id]
+    if r_rgb["true_label"] != r_ms["true_label"] or r_rgb["true_label"] != s_meta["label"]:
+        raise ValueError(
+            f"True label mismatch for {sample_id!r}: split={s_meta['label']!r}, "
+            f"rgb={r_rgb['true_label']!r}, ms={r_ms['true_label']!r}."
+        )
+
+    patch_path = root / r_rgb["rel_path"]
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
+        rgb = read_band_composite(
+            patch_path, RGB_BANDS, scale_dn=rgb_scale_dn, expected_spatial_shape=EUROSAT_PATCH_SHAPE
+        )
+        nir = read_band_composite(
+            patch_path,
+            NIR_FALSE_COLOR_BANDS,
+            scale_dn=nir_scale_dn,
+            expected_spatial_shape=EUROSAT_PATCH_SHAPE,
+        )
+
+    rgb_ok = r_rgb["pred_label"] == r_rgb["true_label"]
+    ms_ok = r_ms["pred_label"] == r_ms["true_label"]
+    block_id = s_meta["spatial_group"]
+
+    fig = Figure(figsize=(10.2, 5.2), dpi=150)
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(1, 2)
+
+    axes[0].imshow(rgb)
+    axes[0].set_xticks([])
+    axes[0].set_yticks([])
+    axes[0].set_title(
+        f"True-Color RGB (B04/B03/B02)\n"
+        f"RGB CNN: {r_rgb['pred_label']} ({r_rgb['pred_confidence'] * 100.0:.1f}%) "
+        f"\u2014 {'CORRECT' if rgb_ok else 'WRONG'}",
+        fontsize=10.2,
+        fontweight="bold",
+        color=_COLOR_GREEN if rgb_ok else _COLOR_VERMILION,
+        pad=10,
+    )
+
+    axes[1].imshow(nir)
+    axes[1].set_xticks([])
+    axes[1].set_yticks([])
+    axes[1].set_title(
+        f"NIR False-Color (B08/B04/B03)\n"
+        f"13-Band CNN: {r_ms['pred_label']} ({r_ms['pred_confidence'] * 100.0:.1f}%) "
+        f"\u2014 {'CORRECT' if ms_ok else 'WRONG'}",
+        fontsize=10.2,
+        fontweight="bold",
+        color=_COLOR_GREEN if ms_ok else _COLOR_VERMILION,
+        pad=10,
+    )
+
+    fig.suptitle(
+        f"{Path(r_rgb['rel_path']).name}  (block {block_id})  \u2014  True class: {r_rgb['true_label']}",
+        fontsize=11.6,
+        fontweight="bold",
+        y=0.96,
+    )
+    fig.text(
+        0.5,
+        0.018,
+        f"{COPERNICUS_ATTRIBUTION}  |  Stretch: RGB 0\u2013{rgb_scale_dn:g} DN, "
+        f"NIR 0\u2013{nir_scale_dn:g} DN  |  NIR shown for visual contrast",
+        ha="center",
+        va="bottom",
+        fontsize=8.2,
+        color="#444444",
+    )
+    fig.subplots_adjust(left=0.04, right=0.96, top=0.80, bottom=0.075, wspace=0.10)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    return out_path
+
+
+def plot_spatial_block_error_map(
+    split_csv: Path,
+    rgb_prediction_csvs: Sequence[Path],
+    ms_prediction_csvs: Sequence[Path],
+    output_path: Path,
+    *,
+    highlight_block: str = "EPSG:32633_26_181",
+    overwrite: bool = False,
+) -> Path:
+    """Plot a 2-panel WGS 84 map of unseen 25 km test blocks colored by CNN error rate.
+
+    Args:
+        split_csv: Path to the spatial split CSV with ``sample_id``, ``crs``,
+            ``centroid_x``, ``centroid_y``, and ``spatial_group``.
+        rgb_prediction_csvs: Non-empty sequence of RGB spatial ``test_predictions.csv`` paths.
+        ms_prediction_csvs: Non-empty sequence of MS spatial ``test_predictions.csv`` paths
+            matching ``len(rgb_prediction_csvs)``.
+        output_path: Destination ``.png`` path.
+        highlight_block: Optional ``spatial_group`` ID to call out on both panels.
+        overwrite: When ``False``, raises ``FileExistsError`` if ``output_path`` exists.
+
+    Returns:
+        Written ``Path``.
+
+    Raises:
+        FileExistsError: If ``output_path`` exists and ``overwrite`` is ``False``.
+        FileNotFoundError: If any input CSV is missing.
+        ValueError: If CSV sequences are empty/mismatched or ``sample_id`` sets disagree.
+    """
+    out_path = _check_overwrite(output_path, overwrite=overwrite)
+    if (
+        isinstance(rgb_prediction_csvs, (str, bytes))
+        or isinstance(ms_prediction_csvs, (str, bytes))
+        or not rgb_prediction_csvs
+        or len(rgb_prediction_csvs) != len(ms_prediction_csvs)
+    ):
+        raise ValueError(
+            "rgb_prediction_csvs and ms_prediction_csvs must be non-empty sequences of equal length."
+        )
+
+    split_meta = _load_split_spatial_meta(split_csv)
+    rgb_runs = [{r["sample_id"]: r for r in load_predictions_csv(Path(p))} for p in rgb_prediction_csvs]
+    ms_runs = [{r["sample_id"]: r for r in load_predictions_csv(Path(p))} for p in ms_prediction_csvs]
+
+    ref_ids = set(rgb_runs[0].keys())
+    for run in [*rgb_runs[1:], *ms_runs]:
+        if set(run.keys()) != ref_ids:
+            raise ValueError("All prediction CSVs must contain identical sample_id sets.")
+
+    ids = sorted(ref_ids)
+    for sid in ids:
+        if sid not in split_meta:
+            raise ValueError(f"sample_id {sid!r} not found in {split_csv}.")
+
+    # Transform native UTM centroids to WGS 84 lon/lat grouped by CRS.
+    by_crs: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
+    for idx, sid in enumerate(ids):
+        m = split_meta[sid]
+        by_crs[m["crs"]].append((idx, m["centroid_x"], m["centroid_y"]))
+
+    lons = np.empty(len(ids), dtype=np.float64)
+    lats = np.empty(len(ids), dtype=np.float64)
+    for crs_str, entries in by_crs.items():
+        xs = [e[1] for e in entries]
+        ys = [e[2] for e in entries]
+        tlon, tlat = warp_transform(crs_str, "EPSG:4326", xs, ys)
+        for (idx, _, _), lo, la in zip(entries, tlon, tlat):
+            lons[idx] = float(lo)
+            lats[idx] = float(la)
+
+    block_indices: dict[str, list[int]] = defaultdict(list)
+    for idx, sid in enumerate(ids):
+        block_indices[split_meta[sid]["spatial_group"]].append(idx)
+
+    rgb_err_sample = np.mean(
+        [
+            np.array([0.0 if run[sid]["pred_idx"] == run[sid]["true_idx"] else 1.0 for sid in ids])
+            for run in rgb_runs
+        ],
+        axis=0,
+    )
+    ms_err_sample = np.mean(
+        [
+            np.array([0.0 if run[sid]["pred_idx"] == run[sid]["true_idx"] else 1.0 for sid in ids])
+            for run in ms_runs
+        ],
+        axis=0,
+    )
+
+    blocks = sorted(block_indices.keys())
+    b_lon = np.array([float(lons[block_indices[b]].mean()) for b in blocks])
+    b_lat = np.array([float(lats[block_indices[b]].mean()) for b in blocks])
+    b_n = np.array([len(block_indices[b]) for b in blocks], dtype=np.int64)
+    b_rgb_err = np.array([100.0 * float(rgb_err_sample[block_indices[b]].mean()) for b in blocks])
+    b_ms_err = np.array([100.0 * float(ms_err_sample[block_indices[b]].mean()) for b in blocks])
+
+    vmax = max(60.0, float(math.ceil(max(b_rgb_err.max(), b_ms_err.max()) / 10.0) * 10.0))
+    sizes = 18.0 + 2.2 * b_n
+    n_seeds = len(rgb_runs)
+    seed_note = f"{n_seeds}-seed mean" if n_seeds > 1 else "single seed"
+
+    fig = Figure(figsize=(13.8, 6.0), dpi=150)
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(1, 2, sharex=True, sharey=True)
+
+    panel_specs = [
+        (axes[0], b_rgb_err, f"RGB CNN ({seed_note})\nOverall error: {100.0 * rgb_err_sample.mean():.1f}%"),
+        (axes[1], b_ms_err, f"13-Band MS CNN ({seed_note})\nOverall error: {100.0 * ms_err_sample.mean():.1f}%"),
+    ]
+    sc_last = None
+    for ax, err_vals, panel_title in panel_specs:
+        # Plot lowest-error blocks first so high-error blocks are always visible on top.
+        order = np.argsort(err_vals)
+        sc_last = ax.scatter(
+            b_lon[order],
+            b_lat[order],
+            c=err_vals[order],
+            s=sizes[order],
+            cmap="YlOrRd",
+            vmin=0.0,
+            vmax=vmax,
+            alpha=0.88,
+            edgecolors="#333333",
+            linewidths=0.45,
+        )
+        if highlight_block in block_indices:
+            h_idx = blocks.index(highlight_block)
+            ax.scatter(
+                [b_lon[h_idx]],
+                [b_lat[h_idx]],
+                s=[sizes[h_idx] + 35.0],
+                facecolors="none",
+                edgecolors="#000000",
+                linewidths=1.4,
+                zorder=5,
+            )
+            ax.annotate(
+                f"{highlight_block}\n(n={int(b_n[h_idx])}, err={err_vals[h_idx]:.1f}%)",
+                xy=(b_lon[h_idx], b_lat[h_idx]),
+                xytext=(b_lon[h_idx] + 6.5, b_lat[h_idx] + 9.0),
+                fontsize=7.8,
+                fontweight="bold",
+                ha="left",
+                va="bottom",
+                bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "#333333", "alpha": 0.92},
+                arrowprops={"arrowstyle": "->", "color": "#222222", "lw": 1.0, "shrinkA": 2, "shrinkB": 5},
+                zorder=6,
+            )
+        ax.set_title(panel_title, fontsize=10.4, pad=8)
+        ax.set_xlabel("Longitude (\u00b0E, WGS 84)", fontsize=9.4)
+        ax.grid(True, linestyle="--", alpha=0.35, color="#888888")
+        ax.set_axisbelow(True)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+    axes[0].set_ylabel("Latitude (\u00b0N, WGS 84)", fontsize=9.4)
+    size_handles = [
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#CCCCCC",
+            markeredgecolor="#333333",
+            markersize=math.sqrt(18.0 + 2.2 * n_val),
+            label=f"n = {n_val}",
+        )
+        for n_val in (5, 25, 100)
+    ]
+    axes[0].legend(
+        handles=size_handles,
+        title="Patches / block",
+        loc="upper left",
+        fontsize=8.0,
+        title_fontsize=8.2,
+        frameon=True,
+        facecolor="white",
+        edgecolor="#CCCCCC",
+    )
+
+    fig.subplots_adjust(left=0.06, right=0.89, top=0.81, bottom=0.14, wspace=0.10)
+    cbar_ax = fig.add_axes([0.91, 0.14, 0.018, 0.67])
+    cbar = fig.colorbar(sc_last, cax=cbar_ax)
+    cbar.set_label("Mean Block Error Rate (%)", fontsize=9.4)
+
+    fig.suptitle(
+        f"Unseen 25 km Test Blocks ({len(blocks)} blocks, N={len(ids):,} patches): Error Rate by Location",
+        fontsize=12.0,
+        fontweight="bold",
+        y=0.955,
+    )
+    fig.text(
+        0.5,
+        0.02,
+        "Dot size scales with patch count per block; color shows mean classification error rate across seeds. "
+        "Highlighted block drives most RGB PermanentCrop \u2192 River errors.",
+        ha="center",
+        va="bottom",
+        fontsize=8.3,
+        color="#444444",
+    )
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    return out_path
+
+
 def generate_report_figures(
     summary_path: Path,
     runs_dir: Path,
@@ -800,6 +1163,9 @@ def generate_report_figures(
     representative_run_id: str = "cnn_ms_stratified_seed42",
     rgb_spatial_run_id: str = "cnn_rgb_spatial_seed42",
     ms_spatial_run_id: str = "cnn_ms_spatial_seed42",
+    include_hero_and_map: bool = False,
+    split_csv: Path | None = None,
+    spatial_seeds: Sequence[int] = (42, 43, 44),
     overwrite: bool = False,
 ) -> dict[str, Path]:
     """Generate all 4 frozen-results comparison and sample-prediction figures.
@@ -846,6 +1212,20 @@ def generate_report_figures(
         "representative_predictions": out_root / "representative_predictions_test.png",
         "rgb_vs_ms_disagreements": out_root / "rgb_vs_ms_disagreements_test.png",
     }
+    if include_hero_and_map:
+        if split_csv is None:
+            raise ValueError("split_csv must be provided when include_hero_and_map=True.")
+        split_file = Path(split_csv)
+        if not split_file.is_file():
+            raise FileNotFoundError(f"Split CSV not found: {split_file}")
+        rgb_seed_csvs = [runs_root / f"cnn_rgb_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds]
+        ms_seed_csvs = [runs_root / f"cnn_ms_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds]
+        for req in (*rgb_seed_csvs, *ms_seed_csvs):
+            if not req.is_file():
+                raise FileNotFoundError(f"Required spatial prediction CSV not found: {req}")
+        outputs["hero_crop_vs_river"] = out_root / "hero_crop_vs_river.png"
+        outputs["spatial_block_error_map"] = out_root / "spatial_block_error_map.png"
+
     for out_file in outputs.values():
         _check_overwrite(out_file, overwrite=overwrite)
 
@@ -865,6 +1245,22 @@ def generate_report_figures(
         outputs["rgb_vs_ms_disagreements"],
         overwrite=overwrite,
     )
+    if include_hero_and_map:
+        plot_hero_crop_vs_river(
+            rgb_spatial_csv,
+            ms_spatial_csv,
+            Path(split_csv),  # type: ignore[arg-type]
+            data_root,
+            outputs["hero_crop_vs_river"],
+            overwrite=overwrite,
+        )
+        plot_spatial_block_error_map(
+            Path(split_csv),  # type: ignore[arg-type]
+            [runs_root / f"cnn_rgb_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds],
+            [runs_root / f"cnn_ms_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds],
+            outputs["spatial_block_error_map"],
+            overwrite=overwrite,
+        )
     return outputs
 
 
@@ -916,6 +1312,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run ID under --runs-dir for spatial MS disagreement CSV (default: cnn_ms_spatial_seed42).",
     )
     parser.add_argument(
+        "--include-hero-and-map",
+        action="store_true",
+        help="Also generate hero_crop_vs_river.png and spatial_block_error_map.png.",
+    )
+    parser.add_argument(
+        "--split-csv",
+        type=Path,
+        default=Path("data/splits/spatial_utm25km_v1.csv"),
+        help="Path to spatial split CSV used with --include-hero-and-map.",
+    )
+    parser.add_argument(
         "--overwrite",
         action="store_true",
         help="Allow overwriting existing figure files.",
@@ -935,6 +1342,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         representative_run_id=args.representative_run_id,
         rgb_spatial_run_id=args.rgb_spatial_run_id,
         ms_spatial_run_id=args.ms_spatial_run_id,
+        include_hero_and_map=args.include_hero_and_map,
+        split_csv=args.split_csv if args.include_hero_and_map else None,
         overwrite=args.overwrite,
     )
     for key, out_path in outputs.items():

@@ -17,10 +17,12 @@ from earthvision.splits import ALL_BANDS, CLASS_NAMES, CLASS_TO_IDX, RGB_BANDS, 
 from earthvision.visualize import (
     generate_report_figures,
     main,
+    plot_hero_crop_vs_river,
     plot_model_comparison,
     plot_per_class_f1_delta,
     plot_representative_predictions,
     plot_rgb_vs_ms_disagreements,
+    plot_spatial_block_error_map,
 )
 from tests.conftest import write_synthetic_geotiff
 
@@ -586,4 +588,149 @@ class TestGenerateReportFiguresAndCli:
         with pytest.raises(FileNotFoundError, match="does not exist"):
             generate_report_figures(
                 summary_path, runs_dir, tmp_path / "missing_data", tmp_path / "out"
+            )
+
+
+class TestHeroAndSpatialErrorMap:
+    def _write_split_meta_csv(self, path: Path, rows: list[dict[str, Any]]) -> Path:
+        import csv
+
+        fieldnames = ["sample_id", "label", "crs", "centroid_x", "centroid_y", "spatial_group"]
+        with path.open("w", encoding="utf-8", newline="\n") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    def test_plot_hero_crop_vs_river_and_validation(self, tmp_path: Path) -> None:
+        data_dir = tmp_path / "data"
+        sid = "PermanentCrop/PermanentCrop_1940"
+        rel = f"{sid}.tif"
+        write_synthetic_geotiff(
+            data_dir / rel,
+            np.full((13, 64, 64), 1200, dtype=np.uint16),
+        )
+        rec = SampleRecord(
+            sample_id=sid,
+            rel_path=rel,
+            label="PermanentCrop",
+            label_idx=CLASS_TO_IDX["PermanentCrop"],
+            split="test",
+            crs="EPSG:32633",
+            centroid_x=650000.0,
+            centroid_y=4525000.0,
+            spatial_group="EPSG:32633_26_181",
+        )
+        split_csv = self._write_split_meta_csv(
+            tmp_path / "split.csv",
+            [
+                {
+                    "sample_id": sid,
+                    "label": "PermanentCrop",
+                    "crs": "EPSG:32633",
+                    "centroid_x": 650000.0,
+                    "centroid_y": 4525000.0,
+                    "spatial_group": "EPSG:32633_26_181",
+                }
+            ],
+        )
+        rgb_probs = np.full((1, len(CLASS_NAMES)), 0.001, dtype=np.float32)
+        rgb_probs[0, CLASS_TO_IDX["River"]] = 0.991
+        ms_probs = np.full((1, len(CLASS_NAMES)), 0.001, dtype=np.float32)
+        ms_probs[0, CLASS_TO_IDX["PermanentCrop"]] = 0.991
+
+        rgb_csv = tmp_path / "rgb.csv"
+        ms_csv = tmp_path / "ms.csv"
+        save_predictions_csv(
+            rgb_csv, [rec], np.array([CLASS_TO_IDX["River"]]), rgb_probs, CLASS_NAMES
+        )
+        save_predictions_csv(
+            ms_csv, [rec], np.array([CLASS_TO_IDX["PermanentCrop"]]), ms_probs, CLASS_NAMES
+        )
+
+        out_png = tmp_path / "hero.png"
+        plot_hero_crop_vs_river(rgb_csv, ms_csv, split_csv, data_dir, out_png, sample_id=sid)
+        assert out_png.is_file()
+        assert out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+        with pytest.raises(FileExistsError, match="already exists"):
+            plot_hero_crop_vs_river(rgb_csv, ms_csv, split_csv, data_dir, out_png, sample_id=sid)
+
+        with pytest.raises(ValueError, match="not found"):
+            plot_hero_crop_vs_river(
+                rgb_csv,
+                ms_csv,
+                split_csv,
+                data_dir,
+                tmp_path / "missing_id.png",
+                sample_id="Missing/Patch_1",
+            )
+
+    def test_plot_spatial_block_error_map_and_validation(self, tmp_path: Path) -> None:
+        records = [
+            SampleRecord(
+                sample_id=f"s{i}",
+                rel_path=f"PermanentCrop/s{i}.tif",
+                label="PermanentCrop",
+                label_idx=CLASS_TO_IDX["PermanentCrop"],
+                split="test",
+                crs="EPSG:32633",
+                centroid_x=650000.0 + i * 25000.0,
+                centroid_y=4525000.0 + i * 25000.0,
+                spatial_group="EPSG:32633_26_181" if i == 0 else f"BLK_{i}",
+            )
+            for i in range(3)
+        ]
+        split_csv = self._write_split_meta_csv(
+            tmp_path / "split.csv",
+            [
+                {
+                    "sample_id": r.sample_id,
+                    "label": r.label,
+                    "crs": r.crs,
+                    "centroid_x": r.centroid_x,
+                    "centroid_y": r.centroid_y,
+                    "spatial_group": r.spatial_group,
+                }
+                for r in records
+            ],
+        )
+        probs_ok = np.full((3, len(CLASS_NAMES)), 0.01, dtype=np.float32)
+        probs_ok[:, CLASS_TO_IDX["PermanentCrop"]] = 0.91
+        rgb_preds = np.array([CLASS_TO_IDX["River"], CLASS_TO_IDX["PermanentCrop"], CLASS_TO_IDX["PermanentCrop"]])
+        ms_preds = np.array([CLASS_TO_IDX["PermanentCrop"]] * 3)
+
+        rgb_csv_1 = tmp_path / "rgb1.csv"
+        rgb_csv_2 = tmp_path / "rgb2.csv"
+        ms_csv_1 = tmp_path / "ms1.csv"
+        ms_csv_2 = tmp_path / "ms2.csv"
+        save_predictions_csv(rgb_csv_1, records, rgb_preds, probs_ok, CLASS_NAMES)
+        save_predictions_csv(rgb_csv_2, records, rgb_preds, probs_ok, CLASS_NAMES)
+        save_predictions_csv(ms_csv_1, records, ms_preds, probs_ok, CLASS_NAMES)
+        save_predictions_csv(ms_csv_2, records, ms_preds, probs_ok, CLASS_NAMES)
+
+        out_png = tmp_path / "map.png"
+        plot_spatial_block_error_map(
+            split_csv, [rgb_csv_1, rgb_csv_2], [ms_csv_1, ms_csv_2], out_png
+        )
+        assert out_png.is_file()
+        assert out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+        with pytest.raises(FileExistsError, match="already exists"):
+            plot_spatial_block_error_map(
+                split_csv, [rgb_csv_1], [ms_csv_1], out_png
+            )
+
+        with pytest.raises(ValueError, match="equal length"):
+            plot_spatial_block_error_map(
+                split_csv, [], [], tmp_path / "empty.png"
+            )
+
+        short_ms = tmp_path / "short_ms.csv"
+        save_predictions_csv(
+            short_ms, records[:2], ms_preds[:2], probs_ok[:2], CLASS_NAMES
+        )
+        with pytest.raises(ValueError, match="identical sample_id sets"):
+            plot_spatial_block_error_map(
+                split_csv, [rgb_csv_1], [short_ms], tmp_path / "mismatch.png"
             )

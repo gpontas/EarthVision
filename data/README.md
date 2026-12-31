@@ -13,9 +13,8 @@ Status: ✅ in use · 🟡 stretch goal, not downloaded yet · ⛔ considered an
 | DeepGlobe Land Cover | Considered for segmentation | ⛔ |
 | reBEN / BigEarthNet v2.0 | Future work | ⛔ |
 
-Facts marked *(record)* come from the provider's page, checked on 2026-12-16. Facts marked
-*(verify)* must be confirmed against the downloaded files during data exploration. When
-you confirm them, record the result here.
+Facts marked *(record)* come from the provider's page, checked on 2026-12-16. All
+downloaded-file checks below were confirmed on 2026-12-16 and are recorded in this document.
 
 ---
 
@@ -35,7 +34,7 @@ you confirm them, record the result here.
 **Contents** *(record)*: 27,000 labelled, geo-referenced Sentinel-2 patches in 10
 land-use/land-cover classes, with all 13 spectral bands in their original value range.
 
-**To check on download** *(verify)*, and record the results here:
+**Verified on download (2026-12-16):**
 - [x] Folder layout after unzipping, and the file naming pattern (`data/raw/EuroSAT_MS/<ClassName>/<ClassName>_<id>.tif`)
 - [x] Number of files per class (total confirmed: 27,000 `.tif` files across 10 classes)
 - [x] Band count and **band order** in each GeoTIFF: 13 bands in order `B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B8A` (1-based indices 1–13; `B8A` at band 13, `B10` Cirrus at band 10; RGB = bands 4, 3, 2)
