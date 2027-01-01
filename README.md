@@ -16,7 +16,7 @@ Do all 13 Sentinel-2 satellite bands beat RGB alone when classifying land cover 
 | Stratified random (4,050 patches) | 97.2% acc / 97.1% F1 | 98.5% acc / 98.4% F1 | +1.3 pp |
 | Unseen 25 km blocks (3,994 patches) | 94.2% acc / 94.0% F1 | 97.1% acc / 97.0% F1 | +2.9 pp |
 
-Full tables (including Random Forest baselines, standard deviations, per-class deltas, and methodology) live in [docs/results.md](docs/results.md). CPU latency benchmarks and git provenance are in [docs/benchmarks_and_provenance.md](docs/benchmarks_and_provenance.md).
+Full tables (including Random Forest baselines, standard deviations, per-class deltas, and methodology) live in [docs/results.md](docs/results.md). Historical CPU latency notes and git provenance are in [docs/benchmarks_and_provenance.md](docs/benchmarks_and_provenance.md).
 
 ## What surprised me
 

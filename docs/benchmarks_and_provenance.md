@@ -6,6 +6,8 @@ Detailed benchmark measurements and git-provenance metadata moved out of the top
 
 ## CPU Inference Latency (4 Stratified Runs Only)
 
+*Note: The `--benchmark-inference` helper was removed during refactoring to keep the evaluation pipeline focused on accuracy and generalization; the historical measurements below remain preserved in the original 4 stratified `test_metrics.json` files.*
+
 Latency benchmarks were recorded **only on the 4 stratified runs below** (`seed = 42` for CNN; spatial 25 km runs and CNN seeds `43–44` were not latency-benchmarked). CNN and Random Forest use **different measurement scopes** and should not be compared head-to-head without accounting for scope differences. Both exclude GeoTIFF disk I/O.
 
 - **Hardware:** `Windows-11-10.0.26200-SP0`, `AMD64`, `Intel64 Family 6 Model 142 Stepping 12, GenuineIntel`, 8 logical CPUs, `device = "cpu"`.

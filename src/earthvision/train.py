@@ -12,7 +12,6 @@ from pathlib import Path
 import pickle
 import platform
 import re
-import subprocess
 import sys
 import time
 from typing import Any, Mapping, Sequence
@@ -26,10 +25,12 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from earthvision.dataset import EuroSATDataset
-from earthvision.evaluate import (
+from earthvision.metrics import (
     compute_classification_metrics,
-    save_confusion_matrix_plot,
     save_predictions_csv,
+)
+from earthvision.plots import (
+    save_confusion_matrix_plot,
     save_training_curves_plot,
 )
 from earthvision.models import (
@@ -53,6 +54,12 @@ from earthvision.splits import (
     CLASS_TO_IDX,
     load_split_records,
     resolve_band_indices,
+)
+from earthvision.utils import (
+    get_git_status as _utils_get_git_status,
+    resolve_device as _resolve_device,
+    to_posix_path_str as _to_posix_path_str,
+    write_json as _write_json,
 )
 
 logger = logging.getLogger(__name__)
@@ -360,52 +367,9 @@ def validate_train_config(config: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _to_posix_path_str(path: Path, *, base_dir: Path | None = None) -> str:
-    cwd = (base_dir or Path.cwd()).resolve()
-    resolved = path if path.is_absolute() else (cwd / path)
-    resolved = resolved.resolve()
-    try:
-        return resolved.relative_to(cwd).as_posix()
-    except ValueError:
-        return resolved.as_posix()
-
-
 def _get_git_status() -> tuple[str, bool | None]:
-    try:
-        commit = (
-            subprocess.check_output(
-                ["git", "rev-parse", "HEAD"],
-                stderr=subprocess.DEVNULL,
-                text=True,
-            )
-            .strip()
-        )
-        dirty_out = subprocess.check_output(
-            ["git", "status", "--porcelain"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
-        return commit, bool(dirty_out.strip())
-    except (subprocess.SubprocessError, OSError):
-        return "unknown", None
-
-
-def _write_json(path: Path, payload: Any) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-
-def _resolve_device(device_pref: str) -> torch.device:
-    if device_pref == "auto":
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    if device_pref == "cpu":
-        return torch.device("cpu")
-    if device_pref == "cuda":
-        if not torch.cuda.is_available():
-            raise RuntimeError("Requested training.device='cuda', but CUDA is not available.")
-        return torch.device("cuda")
-    raise ValueError(f"Unsupported device preference: {device_pref!r}.")
+    commit, dirty = _utils_get_git_status(include_untracked=True)
+    return commit or "unknown", dirty
 
 
 def _build_resolved_metadata(

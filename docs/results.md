@@ -220,8 +220,9 @@ earthvision/
 │   ├── runs/<run_id>/                # Per-run configs, metrics, predictions, confusion matrices
 │   ├── spatial_block_analysis*.json  # Block concentration & bootstrap CI outputs (seeds 42–44)
 │   └── test_summary.json             # Aggregated held-out test metrics and deltas (22 runs)
-├── src/earthvision/                  # Installable package (splits, dataset, preprocessing,
-│                                     # models, train, evaluate, summarize, predict, visualize, block_analysis)
+├── src/earthvision/                  # Installable package (utils, splits, dataset, preprocessing,
+│                                     # models, train, checkpoints, metrics, plots, evaluate,
+│                                     # summarize, predict, visualize, block_analysis)
 ├── tests/                            # Unit and integration tests (pytest)
 ├── Dockerfile
 ├── LICENSE
@@ -237,6 +238,6 @@ earthvision/
 - Nearly all `PermanentCrop → River` RGB errors on unseen 25 km blocks (`53–56` of `55–63` across seeds `42–44`) come from one block (`EPSG:32633_26_181`), making the overall and per-class unseen-block gain sensitive to that block (on `seed = 43`, the 95% block-bootstrap CI crosses zero: `[-0.48, 4.99] pp`).
 - Individual band contributions beyond the 4-subset ablation (`RGB`, `RGB+NIR`, `No Atmos`, `All MS`) — e.g., isolating red-edge vs SWIR bands — have not been run.
 - Three spatial `test` patches (`0.08%`) sit `<640 m` from a training patch across UTM block borders (documented in `data/splits/splits_metadata.json`).
-- Training and latency benchmarks were executed on CPU only (`12` initial runs on Windows 11 with `torch 2.15.0+cpu`; `10` runs in WSL 2 Linux with Python `3.12.3` and `torch 2.16.0+cpu`: Spatial CNN seeds `43–44` and all `6` band-ablation runs).
+- Training (and historical stratified latency measurements) ran on CPU only (`12` initial runs on Windows 11 with `torch 2.15.0+cpu`; `10` runs in WSL 2 Linux with Python `3.12.3` and `torch 2.16.0+cpu`: Spatial CNN seeds `43–44` and all `6` band-ablation runs).
 - Coverage is limited to a single European-focused dataset (patch centroids span latitude `[27.9671°, 65.2378°]`, longitude `[-20.9939°, 33.5290°]`).
 - EuroSAT assigns a single label per 64 × 64 patch; remaining MS errors commonly involve mixed land-cover patches or spectrally similar canopies (`Forest` / `Pasture`).

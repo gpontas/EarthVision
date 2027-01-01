@@ -5,26 +5,16 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import csv
-import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-
-def _validate_positive_int(value: int, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer, got {value!r}.")
-    return value
-
-
-def _check_overwrite(path: Path, *, overwrite: bool) -> Path:
-    out_path = Path(path)
-    if out_path.exists() and not overwrite:
-        raise FileExistsError(
-            f"Output file already exists: {out_path}. Pass overwrite=True / --overwrite to replace it."
-        )
-    return out_path
+from earthvision.utils import (
+    check_overwrite as _check_overwrite,
+    validate_positive_int as _validate_positive_int,
+    write_json,
+)
 
 
 def _load_split_blocks(split_csv: Path) -> dict[str, tuple[str, str]]:
@@ -331,8 +321,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.output is not None:
         out_path = _check_overwrite(args.output, overwrite=args.overwrite)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+        write_json(out_path, report)
     print(_format_summary(report))
     return 0
 

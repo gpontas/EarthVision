@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-from earthvision.evaluate import aggregate_evaluation_summary
+from earthvision.metrics import aggregate_evaluation_summary
+from earthvision.utils import check_overwrite
 
 _VALID_SPLITS: tuple[str, ...] = ("val", "test")
 
@@ -79,14 +80,7 @@ def summarize_runs(
         FileExistsError: If ``output_path`` already exists and ``overwrite=False``.
         ValueError: If ``split`` is invalid, no matching runs exist, or aggregation fails.
     """
-    if output_path is not None:
-        resolved_out = Path(output_path)
-        if resolved_out.exists() and not overwrite:
-            raise FileExistsError(
-                f"Output file already exists: {resolved_out}. Pass --overwrite to replace it."
-            )
-    else:
-        resolved_out = None
+    resolved_out = check_overwrite(output_path, overwrite=overwrite) if output_path is not None else None
 
     run_dirs = discover_run_dirs(runs_dir, split=split)
     return aggregate_evaluation_summary(run_dirs, split=split, output_path=resolved_out)

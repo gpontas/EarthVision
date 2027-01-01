@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import csv
 import json
-import math
 from pathlib import Path
 import pickle
 from typing import Any, Sequence
@@ -20,11 +19,12 @@ from sklearn.metrics import (
 )
 import torch
 
+from earthvision import checkpoints as checkpoints_mod
 from earthvision import evaluate as evaluate_mod
+from earthvision import metrics as metrics_mod
+from earthvision import plots as plots_mod
 from earthvision.evaluate import (
     aggregate_evaluation_summary,
-    benchmark_baseline_inference,
-    benchmark_cnn_inference,
     compute_classification_metrics,
     evaluate_checkpoint,
     extract_top_confusions,
@@ -38,7 +38,7 @@ from earthvision.evaluate import (
     save_training_curves_plot,
     to_posix_path_str,
 )
-from earthvision.models import EuroSATCNN, baseline_feature_names, build_baseline_pipeline
+from earthvision.models import EuroSATCNN, baseline_feature_names
 from earthvision.preprocessing import BandStandardizer
 from earthvision.splits import (
     ALL_BANDS,
@@ -539,7 +539,7 @@ class TestLoadCheckpoint:
             weights_only_flags.append(kwargs.get("weights_only"))
             return real_torch_load(*args, **kwargs)
 
-        monkeypatch.setattr(evaluate_mod.torch, "load", _spy_torch_load)
+        monkeypatch.setattr(checkpoints_mod.torch, "load", _spy_torch_load)
         loaded = load_checkpoint(ckpt_path, device="cpu")
 
         assert weights_only_flags == [True]
@@ -812,14 +812,14 @@ class TestErrorAnalysisHelpers:
         assert not empty_out.exists()
 
         created_figs: list[Any] = []
-        real_figure = evaluate_mod.Figure
+        real_figure = plots_mod.Figure
 
         def _spy_figure(*args: Any, **kwargs: Any) -> Any:
             fig = real_figure(*args, **kwargs)
             created_figs.append(fig)
             return fig
 
-        monkeypatch.setattr(evaluate_mod, "Figure", _spy_figure)
+        monkeypatch.setattr(plots_mod, "Figure", _spy_figure)
 
         # 5 errors -> 2x4 grid, 5 visible axes + 3 hidden axes.
         out_5 = tmp_path / "gallery_5.png"
@@ -854,119 +854,6 @@ class TestErrorAnalysisHelpers:
                 )
         with pytest.raises(FileNotFoundError, match="does not exist"):
             save_error_gallery_plot(errors[:1], tmp_path / "missing_root", tmp_path / "z.png", title="x")
-
-
-class TestInferenceBenchmarking:
-    def test_benchmark_cnn_inference_schema_and_validation(self) -> None:
-        model = EuroSATCNN(
-            in_channels=13,
-            num_classes=10,
-            channels=(8,),
-            convs_per_stage=1,
-            dropout=0.0,
-        )
-        res = benchmark_cnn_inference(
-            model,
-            in_channels=13,
-            patch_size=8,
-            batch_sizes=(1, 4),
-            device="cpu",
-            warmup_iters=1,
-            timed_iters=4,
-            seed=11,
-        )
-        # Must be JSON-serializable.
-        json.dumps(res)
-
-        assert res["scope"] == "model_forward_only"
-        assert res["excludes"] == ["geotiff_io", "band_standardization"]
-
-        hw = res["hardware"]
-        for key in ("platform", "machine", "processor", "cpu_count", "device", "torch_num_threads"):
-            assert key in hw
-        assert hw["device"] == "cpu"
-        assert isinstance(hw["torch_num_threads"], int) and hw["torch_num_threads"] >= 1
-
-        assert set(res["batches"].keys()) == {"batch_1", "batch_4"}
-        for bs, key in ((1, "batch_1"), (4, "batch_4")):
-            b = res["batches"][key]
-            assert b["batch_size"] == bs
-            assert b["input_shape"] == [bs, 13, 8, 8]
-            for metric_key in (
-                "mean_ms_per_batch",
-                "median_ms_per_batch",
-                "mean_ms_per_patch",
-                "median_ms_per_patch",
-                "patches_per_sec",
-            ):
-                val = b[metric_key]
-                assert math.isfinite(val) and val > 0.0
-            assert math.isfinite(b["std_ms_per_batch"]) and b["std_ms_per_batch"] >= 0.0
-
-        for bad_batches in ((), [], [0], [-1], "1"):
-            with pytest.raises(ValueError):
-                benchmark_cnn_inference(model, 13, batch_sizes=bad_batches)  # type: ignore[arg-type]
-        for bad_warmup in (-1, True):
-            with pytest.raises(ValueError, match="warmup_iters"):
-                benchmark_cnn_inference(model, 13, warmup_iters=bad_warmup)  # type: ignore[arg-type]
-        for bad_timed in (0, -1, True):
-            with pytest.raises(ValueError, match="timed_iters"):
-                benchmark_cnn_inference(model, 13, timed_iters=bad_timed)  # type: ignore[arg-type]
-
-    def test_benchmark_baseline_inference_synthetic_and_real_patches(self) -> None:
-        rng = np.random.default_rng(7)
-        x_train = rng.normal(loc=1000.0, scale=200.0, size=(20, 15)).astype(np.float32)
-        y_train = np.arange(20, dtype=np.int64) % 10
-        pipeline = build_baseline_pipeline("rf", {"n_estimators": 5, "n_jobs": 1}, seed=7)
-        pipeline.fit(x_train, y_train)
-
-        res_syn = benchmark_baseline_inference(
-            pipeline,
-            num_bands=3,
-            patch_size=8,
-            batch_sizes=(1, 4),
-            warmup_iters=1,
-            timed_iters=4,
-            seed=7,
-        )
-        json.dumps(res_syn)
-        assert res_syn["scope"] == "feature_extract_plus_predict_proba"
-        assert res_syn["excludes"] == ["geotiff_io"]
-        assert res_syn["input_source"] == "synthetic_uint16_dn"
-        assert res_syn["hardware"]["rf_n_jobs"] == 1
-        assert set(res_syn["batches"].keys()) == {"batch_1", "batch_4"}
-
-        for b in res_syn["batches"].values():
-            ext_ms = b["feature_extract_mean_ms"]
-            pred_ms = b["predict_proba_mean_ms"]
-            tot_ms = b["total_mean_ms_per_batch"]
-            assert math.isfinite(ext_ms) and ext_ms >= 0.0
-            assert math.isfinite(pred_ms) and pred_ms >= 0.0
-            assert math.isfinite(tot_ms) and tot_ms > 0.0
-            assert math.isfinite(b["patches_per_sec"]) and b["patches_per_sec"] > 0.0
-            assert abs((ext_ms + pred_ms) - tot_ms) <= 1e-3
-
-        sample_patches = rng.integers(300, 3000, size=(2, 3, 8, 8), dtype=np.uint16)
-        res_real = benchmark_baseline_inference(
-            pipeline,
-            num_bands=3,
-            batch_sizes=(1, 4),
-            warmup_iters=1,
-            timed_iters=3,
-            sample_patches=sample_patches,
-        )
-        json.dumps(res_real)
-        assert res_real["input_source"] == "real_split_patches"
-        assert res_real["batches"]["batch_4"]["input_shape"] == [4, 3, 8, 8]
-        for b in res_real["batches"].values():
-            assert abs((b["feature_extract_mean_ms"] + b["predict_proba_mean_ms"]) - b["total_mean_ms_per_batch"]) <= 1e-3
-
-        with pytest.raises(ValueError, match="sample_patches must have shape"):
-            benchmark_baseline_inference(
-                pipeline,
-                num_bands=3,
-                sample_patches=np.zeros((2, 5, 8, 8), dtype=np.uint16),
-            )
 
 
 class TestEvaluateCheckpointAndCli:
@@ -1031,10 +918,10 @@ class TestEvaluateCheckpointAndCli:
         np.testing.assert_allclose(eval_val_metrics["macro_f1"], train_metrics["macro_f1"], rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(eval_val_metrics["loss"], train_metrics["best_val_loss"], rtol=1e-12, atol=1e-12)
 
-        # 4. Held-out test evaluation via CLI with --benchmark-inference & --error-gallery (CNN + RF).
-        for ckpt, test_dir, expected_scope in (
-            (cnn_ckpt, tmp_path / "cnn_test_eval", "model_forward_only"),
-            (rf_ckpt, tmp_path / "rf_test_eval", "feature_extract_plus_predict_proba"),
+        # 4. Held-out test evaluation via CLI with --error-gallery (CNN + RF).
+        for ckpt, test_dir in (
+            (cnn_ckpt, tmp_path / "cnn_test_eval"),
+            (rf_ckpt, tmp_path / "rf_test_eval"),
         ):
             main(
                 [
@@ -1047,7 +934,6 @@ class TestEvaluateCheckpointAndCli:
                     str(test_dir),
                     "--device",
                     "cpu",
-                    "--benchmark-inference",
                     "--error-gallery",
                 ]
             )
@@ -1067,8 +953,7 @@ class TestEvaluateCheckpointAndCli:
             assert test_metrics["split"] == "test"
             assert test_metrics["device"] == "cpu"
             assert isinstance(test_metrics["torch_num_threads"], int)
-            assert test_metrics["inference_benchmark"]["scope"] == expected_scope
-            assert set(test_metrics["inference_benchmark"]["batches"].keys()) == {"batch_1", "batch_64"}
+            assert "inference_benchmark" not in test_metrics
 
             with test_preds_path.open("r", encoding="utf-8", newline="") as f:
                 rows = list(csv.DictReader(f))
@@ -1096,18 +981,19 @@ class TestEvaluateCheckpointAndCli:
         with pytest.raises(SystemExit):
             main(["--checkpoint", str(cnn_ckpt), "--split-csv", "foo.csv"])
 
-        # 6. Verify evaluate.py never imports train.py via AST inspection.
-        eval_src = Path(evaluate_mod.__file__).read_text(encoding="utf-8")
-        tree = ast.parse(eval_src)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert alias.name != "earthvision.train" and not alias.name.endswith(".train")
-            elif isinstance(node, ast.ImportFrom):
-                mod = node.module or ""
-                assert mod != "earthvision.train" and not mod.endswith(".train")
-                if mod == "earthvision":
-                    assert all(alias.name != "train" for alias in node.names)
+        # 6. Verify evaluate/metrics/plots/checkpoints never import train.py via AST inspection.
+        for mod in (evaluate_mod, metrics_mod, plots_mod, checkpoints_mod):
+            eval_src = Path(mod.__file__).read_text(encoding="utf-8")
+            tree = ast.parse(eval_src)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        assert alias.name != "earthvision.train" and not alias.name.endswith(".train")
+                elif isinstance(node, ast.ImportFrom):
+                    mod_name = node.module or ""
+                    assert mod_name != "earthvision.train" and not mod_name.endswith(".train")
+                    if mod_name == "earthvision":
+                        assert all(alias.name != "train" for alias in node.names)
 
 
 def _write_synthetic_metrics_run(

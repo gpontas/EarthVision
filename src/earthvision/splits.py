@@ -12,7 +12,6 @@ import logging
 import math
 from pathlib import Path
 import platform
-import subprocess
 import sys
 from typing import Any, Literal, Sequence
 
@@ -22,6 +21,8 @@ from rasterio.warp import transform as warp_transform
 import sklearn
 from sklearn.model_selection import StratifiedGroupKFold, train_test_split
 from sklearn.neighbors import KDTree
+
+from earthvision.utils import get_git_commit, write_json
 
 logger = logging.getLogger(__name__)
 
@@ -669,11 +670,7 @@ def compute_cross_split_proximity(records: Sequence[SampleRecord]) -> dict[str, 
 
 
 def _get_git_commit() -> str:
-    try:
-        out = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL)
-        return out.strip()
-    except (subprocess.SubprocessError, OSError):
-        return "unknown"
+    return get_git_commit() or "unknown"
 
 
 def generate_splits_from_config(config_path: Path) -> Path:
@@ -756,7 +753,7 @@ def generate_splits_from_config(config_path: Path) -> Path:
     }
 
     meta_path = output_dir / cfg.get("metadata_filename", "splits_metadata.json")
-    meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write_json(meta_path, metadata)
     logger.info("Saved splits and metadata to %s", output_dir)
     return meta_path
 

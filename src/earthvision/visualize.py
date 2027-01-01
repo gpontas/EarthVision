@@ -17,7 +17,7 @@ import numpy as np
 import rasterio
 from rasterio.warp import transform as warp_transform
 
-from earthvision.evaluate import load_predictions_csv
+from earthvision.metrics import load_predictions_csv
 from earthvision.preprocessing import (
     COPERNICUS_ATTRIBUTION,
     EUROSAT_PATCH_SHAPE,
@@ -25,6 +25,10 @@ from earthvision.preprocessing import (
     read_band_composite,
 )
 from earthvision.splits import CLASS_NAMES, RGB_BANDS
+from earthvision.utils import (
+    check_overwrite as _utils_check_overwrite,
+    validate_positive_int as _validate_positive_int,
+)
 
 _STRATIFIED_SPLIT_NAME = "stratified_random_v1.csv"
 _SPATIAL_SPLIT_NAME = "spatial_utm25km_v1.csv"
@@ -36,19 +40,8 @@ _COLOR_VERMILION = "#D55E00"
 _COLOR_GREEN = "#009E73"
 
 
-def _validate_positive_int(value: int, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer, got {value!r}.")
-    return value
-
-
 def _check_overwrite(path: Path, *, overwrite: bool) -> Path:
-    out_path = Path(path)
-    if out_path.exists() and not overwrite:
-        raise FileExistsError(
-            f"Output figure already exists: {out_path}. Pass overwrite=True / --overwrite to replace it."
-        )
-    return out_path
+    return _utils_check_overwrite(path, overwrite=overwrite, label="Output figure")
 
 
 def _lookup_group(

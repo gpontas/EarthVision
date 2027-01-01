@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import csv
 from datetime import datetime, timezone
-import json
 import math
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -16,7 +15,7 @@ import numpy as np
 import rasterio
 import torch
 
-from earthvision.evaluate import load_checkpoint, to_posix_path_str
+from earthvision.checkpoints import load_checkpoint
 from earthvision.models import extract_patch_band_stats
 from earthvision.preprocessing import (
     COPERNICUS_ATTRIBUTION,
@@ -26,23 +25,14 @@ from earthvision.preprocessing import (
     read_patch_bands,
 )
 from earthvision.splits import RGB_BANDS, resolve_band_indices
+from earthvision.utils import (
+    check_overwrite as _check_overwrite,
+    to_posix_path_str,
+    validate_positive_int as _validate_positive_int,
+    write_json,
+)
 
 _VALID_TIF_SUFFIXES: frozenset[str] = frozenset({".tif", ".tiff"})
-
-
-def _validate_positive_int(value: int, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer, got {value!r}.")
-    return value
-
-
-def _check_overwrite(path: Path, *, overwrite: bool) -> Path:
-    out_path = Path(path)
-    if out_path.exists() and not overwrite:
-        raise FileExistsError(
-            f"Output file already exists: {out_path}. Pass overwrite=True / --overwrite to replace it."
-        )
-    return out_path
 
 
 def _validate_spatial_shape(arr: np.ndarray, patch_path: Path) -> None:
@@ -335,9 +325,7 @@ def save_predictions_json(
         FileExistsError: If ``output_path`` exists and ``overwrite`` is ``False``.
     """
     out_path = _check_overwrite(output_path, overwrite=overwrite)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
-    return out_path
+    return write_json(out_path, payload)
 
 
 def save_predictions_csv(
