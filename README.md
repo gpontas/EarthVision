@@ -39,22 +39,24 @@ python -m pytest -q -m "not data"
 python -m earthvision.block_analysis
 ```
 
-Or run inference on a sample Sentinel-2 patch using the pretrained spatial CNN weights from the [v1.0.0 release](https://github.com/gpontas/EarthVision/releases/tag/v1.0.0):
+Or run the interactive Streamlit demo on the sample Sentinel-2 patches from the [v1.0.0 release](https://github.com/gpontas/EarthVision/releases/tag/v1.0.0):
 
 ```bash
+pip install -e ".[demo]"
 gh release download v1.0.0 --repo gpontas/EarthVision --dir demo_v1
 python -m zipfile -e demo_v1/sample_patches.zip demo_v1
-python -m earthvision.predict --checkpoint demo_v1/cnn_rgb_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
-python -m earthvision.predict --checkpoint demo_v1/cnn_ms_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+streamlit run app.py
 ```
 
-For training, Docker, rebuilding `test_summary.json`, and regenerating every figure, see [docs/results.md](docs/results.md#setup-docker--cli-reference).
+For CLI inference, training, Docker, rebuilding `test_summary.json`, and regenerating every figure, see [docs/results.md](docs/results.md#setup-docker--cli-reference).
 
 ## Limits & how this was built
 
 - One European dataset (EuroSAT, 27,000 Sentinel-2 patches from 2015–2017); unseen 25 km blocks sit among training blocks rather than on another continent.
 - One block drives a large share of the unseen-block RGB-vs-MS gain, and red-edge/SWIR bands are tested only as a group (not individually).
 - Random Forest baselines were run on a single seed (42), and all training ran on CPU.
+
+Reflections and what I would do differently next: [docs/what_i_learned.md](docs/what_i_learned.md).
 
 **How this was built:** I built this project with an AI coding assistant (Google Antigravity), which wrote most of the code. I approved the design of each component and checked the results.
 

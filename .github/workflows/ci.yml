@@ -40,7 +40,7 @@ jobs:
           python -c "import torch, rasterio; print('torch:', torch.__version__, 'rasterio:', rasterio.__version__); assert '+cpu' in torch.__version__, f'Expected CPU PyTorch build, got {torch.__version__}'"
 
       - name: Run Ruff lint check
-        run: ruff check src tests
+        run: ruff check src tests app.py
 
       - name: Run unit and integration tests (no dataset required)
         run: python -m pytest -q -m "not data"

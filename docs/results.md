@@ -157,6 +157,10 @@ gh release download v1.0.0 --repo gpontas/EarthVision --dir demo_v1
 python -m zipfile -e demo_v1/sample_patches.zip demo_v1
 python -m earthvision.predict --checkpoint demo_v1/cnn_rgb_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
 python -m earthvision.predict --checkpoint demo_v1/cnn_ms_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+
+# Optional interactive Streamlit demo
+pip install -e ".[demo]"
+streamlit run app.py
 ```
 
 ### Full CLI Commands
@@ -210,9 +214,10 @@ earthvision/
 │   ├── splits/               # Committed frozen split CSVs + metadata
 │   └── raw/                  # Downloaded GeoTIFFs (gitignored)
 ├── docs/
-│   ├── benchmarks_and_provenance.md  # CPU latency table & git provenance details
+│   ├── benchmarks_and_provenance.md  # Historical CPU latency notes & git provenance
 │   ├── decisions.md                  # Technical decision log
-│   └── results.md                    # This file (full tables, figures, CLI reference)
+│   ├── results.md                    # This file (full tables, figures, CLI reference)
+│   └── what_i_learned.md             # First-person project reflections
 ├── notebooks/exploration.ipynb       # Executed exploration notebook with saved outputs
 ├── results/
 │   ├── exploration/                  # Exploration plots
@@ -224,6 +229,7 @@ earthvision/
 │                                     # models, train, checkpoints, metrics, plots, evaluate,
 │                                     # summarize, predict, visualize, block_analysis)
 ├── tests/                            # Unit and integration tests (pytest)
+├── app.py                            # Optional interactive Streamlit demo
 ├── Dockerfile
 ├── LICENSE
 ├── pyproject.toml
