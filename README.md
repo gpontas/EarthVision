@@ -27,7 +27,7 @@ Across all three seeds, the RGB model labels 55–63 PermanentCrop patches as Ri
 
 ## Try it
 
-These three commands work right away without downloading the 2.1 GB EuroSAT archive (on Linux, install CPU PyTorch first — see [docs/results.md](docs/results.md#setup-docker--cli-reference)):
+These commands work right away without downloading the 2.1 GB EuroSAT archive (on Linux, install CPU PyTorch first — see [docs/results.md](docs/results.md#setup-docker--cli-reference)):
 
 ```bash
 pip install -e ".[dev]"
@@ -35,7 +35,16 @@ python -m pytest -q -m "not data"
 python -m earthvision.block_analysis
 ```
 
-For training, Docker, GeoTIFF inference, and regenerating every figure, see [docs/results.md](docs/results.md#setup-docker--cli-reference).
+Or run inference on a sample Sentinel-2 patch using the pretrained spatial CNN weights from the [v1.0.0 release](https://github.com/gpontas/EarthVision/releases/tag/v1.0.0):
+
+```bash
+gh release download v1.0.0 --repo gpontas/EarthVision --dir demo_v1
+python -m zipfile -e demo_v1/sample_patches.zip demo_v1
+python -m earthvision.predict --checkpoint demo_v1/cnn_rgb_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+python -m earthvision.predict --checkpoint demo_v1/cnn_ms_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+```
+
+For training, Docker, rebuilding `test_summary.json`, and regenerating every figure, see [docs/results.md](docs/results.md#setup-docker--cli-reference).
 
 ## Limits & how this was built
 

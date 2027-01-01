@@ -120,6 +120,22 @@ docker run --rm \
     --input data/raw/EuroSAT_MS/River/River_1012.tif
 ```
 
+### Pretrained Weights & Sample Patches (`v1.0.0`)
+
+Pretrained spatial CNN checkpoints (`seed = 42`, `spatial_utm25km_v1.csv`) and 5 sample EuroSAT GeoTIFF patches (`PermanentCrop_1940.tif`, `River_1012.tif`, `AnnualCrop_1627.tif`, `Residential_2589.tif`, `Forest_321.tif`, with MIT and Copernicus attribution) are attached to the [v1.0.0 release](https://github.com/gpontas/EarthVision/releases/tag/v1.0.0):
+
+- `cnn_rgb_spatial_seed42_best.pt` (`4,725,029` B, SHA-256 `5235cae57fc79c694249ea86b1c567db39e5cf4635253cc4a000c415a1e34bf3`)
+- `cnn_ms_spatial_seed42_best.pt` (`4,736,933` B, SHA-256 `7b2e77760b160be39457263f421bb89bf462698d84c35e58837720b802c6a76b`)
+- `sample_patches.zip` (`406,752` B, SHA-256 `90116109166878bc638020d8d018d4ebc51a8730d31e97709eb4a0295f161623`)
+
+```bash
+# Download release assets (authenticated via gh while repo is private; direct URLs work once public)
+gh release download v1.0.0 --repo gpontas/EarthVision --dir demo_v1
+python -m zipfile -e demo_v1/sample_patches.zip demo_v1
+python -m earthvision.predict --checkpoint demo_v1/cnn_rgb_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+python -m earthvision.predict --checkpoint demo_v1/cnn_ms_spatial_seed42_best.pt --input demo_v1/sample_patches/PermanentCrop_1940.tif
+```
+
 ### Full CLI Commands
 
 ```bash
@@ -135,16 +151,19 @@ python -m earthvision.train --config configs/cnn_ms_stratified.json --seed 42
 # 4. Evaluate a frozen checkpoint (defaults to --split val)
 python -m earthvision.evaluate --checkpoint checkpoints/cnn_ms_stratified_seed42/best.pt --split test --allow-test
 
-# 5. Reproduce spatial block error concentration & bootstrap CI
+# 5. Rebuild aggregated held-out test summary across all runs
+python -m earthvision.summarize --runs-dir results/runs --split test --output results/test_summary.json --overwrite
+
+# 6. Reproduce spatial block error concentration & bootstrap CI
 python -m earthvision.block_analysis --output results/spatial_block_analysis.json --overwrite
 
-# 6. Predict on GeoTIFF file(s) or directories and optionally render a prediction card
+# 7. Predict on GeoTIFF file(s) or directories and optionally render a prediction card
 python -m earthvision.predict \
   --checkpoint checkpoints/cnn_ms_stratified_seed42/best.pt \
   --input data/raw/EuroSAT_MS/River/River_1012.tif \
   --save-figure results/figures/sample_prediction_card.png
 
-# 7. Regenerate all report figures (including hero image & spatial block error map)
+# 8. Regenerate all report figures (including hero image & spatial block error map)
 python -m earthvision.visualize \
   --summary results/test_summary.json \
   --runs-dir results/runs \
@@ -179,7 +198,7 @@ earthvision/
 │   ├── spatial_block_analysis*.json  # Block concentration & bootstrap CI outputs (seeds 42–44)
 │   └── test_summary.json             # Aggregated held-out test metrics and deltas (16 runs)
 ├── src/earthvision/                  # Installable package (splits, dataset, preprocessing,
-│                                     # models, train, evaluate, predict, visualize, block_analysis)
+│                                     # models, train, evaluate, summarize, predict, visualize, block_analysis)
 ├── tests/                            # Unit and integration tests (pytest)
 ├── Dockerfile
 ├── LICENSE

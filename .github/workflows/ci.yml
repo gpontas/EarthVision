@@ -39,6 +39,9 @@ jobs:
         run: |
           python -c "import torch, rasterio; print('torch:', torch.__version__, 'rasterio:', rasterio.__version__); assert '+cpu' in torch.__version__, f'Expected CPU PyTorch build, got {torch.__version__}'"
 
+      - name: Run Ruff lint check
+        run: ruff check src tests
+
       - name: Run unit and integration tests (no dataset required)
         run: python -m pytest -q -m "not data"
 
@@ -49,6 +52,8 @@ jobs:
           python -m earthvision.evaluate --help > /dev/null
           python -m earthvision.predict --help > /dev/null
           python -m earthvision.visualize --help > /dev/null
+          python -m earthvision.block_analysis --help > /dev/null
+          python -m earthvision.summarize --help > /dev/null
 
   docker:
     name: Docker build and test

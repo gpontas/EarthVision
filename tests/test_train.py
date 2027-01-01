@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import csv
 import json
+import math
 from pathlib import Path
 import pickle
 from typing import Any
@@ -975,3 +976,224 @@ class TestTrainTestSplitIsolation:
         train_cnn(cfg, run_id="cnn_isolation_check")
 
         assert observed_calls == [("train", False), ("val", False)]
+
+
+def _create_separable_10class_dataset(base_dir: Path) -> tuple[Path, Path]:
+    """Create a tiny 10-class 13-band dataset where each class dominates its own band."""
+    data_root = base_dir / "raw"
+    split_csv = base_dir / "splits" / "separable_split.csv"
+    records: list[SampleRecord] = []
+
+    sample_counter = 1
+    split_plan = (("train", 2), ("val", 1), ("test", 1))
+    for cls_idx, cls_name in enumerate(CLASS_NAMES):
+        for split_name, count in split_plan:
+            for k in range(count):
+                stem = f"{cls_name}/{cls_name}_{sample_counter}"
+                rel_path = f"{stem}.tif"
+                gradient = np.arange(64, dtype=np.uint16).reshape(8, 8)
+                patch = np.full((len(ALL_BANDS), 8, 8), 200, dtype=np.uint16) + gradient
+                patch[cls_idx] = np.uint16(3000 + k * 20) + gradient
+                write_synthetic_geotiff(data_root / rel_path, patch)
+                records.append(
+                    SampleRecord(
+                        sample_id=stem,
+                        rel_path=rel_path,
+                        label=cls_name,
+                        label_idx=CLASS_TO_IDX[cls_name],
+                        split=split_name,
+                        crs="EPSG:32632",
+                        centroid_x=500_000.0 + sample_counter * 100.0,
+                        centroid_y=5_000_000.0 + sample_counter * 100.0,
+                        spatial_group=f"sep_{split_name}_{cls_idx}_{k}",
+                    )
+                )
+                sample_counter += 1
+
+    save_split_csv(records, split_csv)
+    return data_root, split_csv
+
+
+class TestTrainCnnMechanics:
+    def test_tiny_cnn_overfits_separable_20_patches(self, tmp_path: Path) -> None:
+        data_root, split_csv = _create_separable_10class_dataset(tmp_path / "dataset")
+        cfg = _make_valid_cnn_config(
+            data_root,
+            split_csv,
+            tmp_path / "runs",
+            tmp_path / "ckpts",
+            bands=ALL_BANDS,
+            params={"channels": [16, 32], "convs_per_stage": 1, "dropout": 0.0},
+            training={
+                "epochs": 30,
+                "batch_size": 10,
+                "learning_rate": 1e-2,
+                "weight_decay": 0.0,
+                "min_lr": 1e-4,
+                "early_stopping_patience": None,
+                "augment": False,
+                "device": "cpu",
+                "deterministic": False,
+            },
+            io={"max_workers": 1, "preload": True, "num_workers": 0},
+            seed=7,
+        )
+
+        res = train_cnn(cfg, run_id="tiny_overfit")
+        history = json.loads((Path(res["run_dir"]) / "history.json").read_text(encoding="utf-8"))
+        assert len(history) == 30
+        assert history[-1]["train_loss"] < history[0]["train_loss"] * 0.3
+        assert history[-1]["train_accuracy"] >= 0.90
+
+    def test_training_loop_calls_zero_grad_before_each_step(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        data_root, split_csv = _create_synthetic_10class_dataset(tmp_path / "dataset")
+        cfg = _make_valid_cnn_config(
+            data_root,
+            split_csv,
+            tmp_path / "runs",
+            tmp_path / "ckpts",
+            training={
+                "epochs": 1,
+                "batch_size": 4,
+                "learning_rate": 1e-3,
+                "weight_decay": 0.0,
+                "min_lr": 1e-5,
+                "early_stopping_patience": None,
+                "augment": False,
+                "device": "cpu",
+                "deterministic": False,
+            },
+        )
+
+        stats = {"zero_grad_calls": 0, "step_calls": 0}
+        real_adamw = torch.optim.AdamW
+
+        class _SpyAdamW(real_adamw):  # type: ignore[misc, valid-type]
+            def zero_grad(self, set_to_none: bool = True) -> None:
+                stats["zero_grad_calls"] += 1
+                super().zero_grad(set_to_none=set_to_none)
+                for group in self.param_groups:
+                    for param in group["params"]:
+                        assert param.grad is None or bool(torch.all(param.grad == 0))
+
+            def step(self, closure: Any = None) -> Any:
+                stats["step_calls"] += 1
+                assert stats["zero_grad_calls"] == stats["step_calls"]
+                return super().step(closure=closure)
+
+        monkeypatch.setattr(torch.optim, "AdamW", _SpyAdamW)
+        train_cnn(cfg, run_id="spy_zero_grad")
+        assert stats["zero_grad_calls"] == 5
+        assert stats["step_calls"] == 5
+
+    def test_training_and_eval_modes_switch_correctly_and_affect_bn_dropout(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        data_root, split_csv = _create_synthetic_10class_dataset(tmp_path / "dataset")
+        cfg = _make_valid_cnn_config(
+            data_root,
+            split_csv,
+            tmp_path / "runs",
+            tmp_path / "ckpts",
+            training={
+                "epochs": 1,
+                "batch_size": 4,
+                "learning_rate": 1e-3,
+                "weight_decay": 0.0,
+                "min_lr": 1e-5,
+                "early_stopping_patience": None,
+                "augment": False,
+                "device": "cpu",
+                "deterministic": False,
+            },
+        )
+
+        modes_seen: list[bool] = []
+        orig_build_cnn = train_mod.build_cnn
+
+        def _spy_build_cnn(*args: Any, **kwargs: Any) -> EuroSATCNN:
+            model = orig_build_cnn(*args, **kwargs)
+            model.register_forward_pre_hook(lambda mod, _inp: modes_seen.append(mod.training))
+            return model
+
+        monkeypatch.setattr(train_mod, "build_cnn", _spy_build_cnn)
+        train_cnn(cfg, run_id="spy_modes")
+
+        # 20 train samples / batch 4 = 5 train batches (True), then 10 val samples / batch 4 = 3 val batches (False)
+        # followed by final best-checkpoint val evaluation (3 more False batches).
+        assert modes_seen[:5] == [True] * 5
+        assert all(m is False for m in modes_seen[5:])
+        assert len(modes_seen) >= 8
+
+        # Direct BatchNorm2d and Dropout behavioral check in train() vs eval() mode.
+        model = EuroSATCNN(
+            in_channels=3,
+            num_classes=len(CLASS_NAMES),
+            channels=(8, 16),
+            convs_per_stage=1,
+            dropout=0.5,
+        )
+        bn_layer = next(m for m in model.modules() if isinstance(m, torch.nn.BatchNorm2d))
+        assert bn_layer.running_mean is not None
+        x = torch.randn(4, 3, 16, 16) * 2.0 + 3.0
+
+        init_mean = bn_layer.running_mean.detach().clone()
+        model.train()
+        torch.manual_seed(1)
+        out_train_1 = model(x).detach().clone()
+        torch.manual_seed(2)
+        out_train_2 = model(x).detach().clone()
+        assert not torch.equal(bn_layer.running_mean, init_mean)
+        assert not torch.equal(out_train_1, out_train_2)
+
+        eval_mean_before = bn_layer.running_mean.detach().clone()
+        model.eval()
+        with torch.no_grad():
+            torch.manual_seed(1)
+            out_eval_1 = model(x).detach().clone()
+            torch.manual_seed(2)
+            out_eval_2 = model(x).detach().clone()
+        assert torch.equal(bn_layer.running_mean, eval_mean_before)
+        assert torch.equal(out_eval_1, out_eval_2)
+
+    def test_cosine_lr_scheduler_steps_monotonically(self, tmp_path: Path) -> None:
+        data_root, split_csv = _create_synthetic_10class_dataset(tmp_path / "dataset")
+        lr0 = 1e-2
+        min_lr = 1e-4
+        epochs = 4
+        cfg = _make_valid_cnn_config(
+            data_root,
+            split_csv,
+            tmp_path / "runs",
+            tmp_path / "ckpts",
+            training={
+                "epochs": epochs,
+                "batch_size": 10,
+                "learning_rate": lr0,
+                "weight_decay": 0.0,
+                "min_lr": min_lr,
+                "early_stopping_patience": None,
+                "augment": False,
+                "device": "cpu",
+                "deterministic": False,
+            },
+        )
+
+        res = train_cnn(cfg, run_id="cosine_lr_check")
+        history = json.loads((Path(res["run_dir"]) / "history.json").read_text(encoding="utf-8"))
+        lrs = [float(entry["lr"]) for entry in history]
+        expected_lrs = [
+            min_lr + 0.5 * (lr0 - min_lr) * (1.0 + math.cos(math.pi * t / epochs))
+            for t in range(epochs)
+        ]
+
+        assert lrs[0] == pytest.approx(lr0, abs=1e-12)
+        assert all(a > b for a, b in zip(lrs, lrs[1:]))
+        assert lrs[-1] > min_lr
+        np.testing.assert_allclose(lrs, expected_lrs, rtol=1e-12, atol=1e-12)

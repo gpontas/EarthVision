@@ -209,3 +209,68 @@ def test_cli_writes_json_and_enforces_overwrite_guard(tmp_path: Path) -> None:
     )
     assert rc_overwrite == 0
     assert json.loads(out_json.read_text(encoding="utf-8"))["block_bootstrap"]["n_draws"] == 50
+
+
+def test_block_bootstrap_zero_variance_blocks_produces_exact_zero_width_ci(tmp_path: Path) -> None:
+    split_rows = []
+    rgb_rows = []
+    ms_rows = []
+    for i in range(4):
+        blk = f"BLK_{i}"
+        pid = f"p_{i}"
+        fid = f"f_{i}"
+        split_rows.extend([(pid, "PermanentCrop", blk), (fid, "Forest", blk)])
+        rgb_rows.extend([(pid, "PermanentCrop", "River"), (fid, "Forest", "Forest")])
+        ms_rows.extend([(pid, "PermanentCrop", "PermanentCrop"), (fid, "Forest", "Forest")])
+
+    result = analyze_spatial_blocks(
+        _write_split_csv(tmp_path / "split.csv", split_rows),
+        _write_pred_csv(tmp_path / "rgb.csv", rgb_rows),
+        _write_pred_csv(tmp_path / "ms.csv", ms_rows),
+        n_bootstrap=200,
+        seed=11,
+    )
+    lo, hi = result["block_bootstrap"]["ci95_accuracy_gain_pp"]
+    assert result["all_blocks"]["accuracy_gain_pp"] == pytest.approx(50.0, abs=1e-6)
+    assert lo == pytest.approx(50.0, abs=1e-6)
+    assert hi == pytest.approx(50.0, abs=1e-6)
+
+
+def test_block_bootstrap_heterogeneous_blocks_brackets_point_estimate(tmp_path: Path) -> None:
+    # 6 blocks: 2 strong positive MS gain (+100 pp), 2 tied (0 pp), 2 slight negative (-50 pp).
+    split_rows = [
+        ("b0_1", "PermanentCrop", "B0"), ("b0_2", "PermanentCrop", "B0"),
+        ("b1_1", "PermanentCrop", "B1"), ("b1_2", "Forest", "B1"),
+        ("b2_1", "River", "B2"), ("b2_2", "Forest", "B2"),
+        ("b3_1", "River", "B3"), ("b3_2", "Forest", "B3"),
+        ("b4_1", "AnnualCrop", "B4"), ("b4_2", "Forest", "B4"),
+        ("b5_1", "Pasture", "B5"), ("b5_2", "Forest", "B5"),
+    ]
+    rgb_rows = [
+        ("b0_1", "PermanentCrop", "River"), ("b0_2", "PermanentCrop", "River"),
+        ("b1_1", "PermanentCrop", "River"), ("b1_2", "Forest", "Pasture"),
+        ("b2_1", "River", "River"), ("b2_2", "Forest", "Forest"),
+        ("b3_1", "River", "River"), ("b3_2", "Forest", "Forest"),
+        ("b4_1", "AnnualCrop", "AnnualCrop"), ("b4_2", "Forest", "Forest"),
+        ("b5_1", "Pasture", "Pasture"), ("b5_2", "Forest", "Forest"),
+    ]
+    ms_rows = [
+        ("b0_1", "PermanentCrop", "PermanentCrop"), ("b0_2", "PermanentCrop", "PermanentCrop"),
+        ("b1_1", "PermanentCrop", "PermanentCrop"), ("b1_2", "Forest", "Forest"),
+        ("b2_1", "River", "River"), ("b2_2", "Forest", "Forest"),
+        ("b3_1", "River", "River"), ("b3_2", "Forest", "Forest"),
+        ("b4_1", "AnnualCrop", "Pasture"), ("b4_2", "Forest", "Forest"),
+        ("b5_1", "Pasture", "AnnualCrop"), ("b5_2", "Forest", "Forest"),
+    ]
+
+    result = analyze_spatial_blocks(
+        _write_split_csv(tmp_path / "split.csv", split_rows),
+        _write_pred_csv(tmp_path / "rgb.csv", rgb_rows),
+        _write_pred_csv(tmp_path / "ms.csv", ms_rows),
+        n_bootstrap=500,
+        seed=42,
+    )
+    point_gain = result["all_blocks"]["accuracy_gain_pp"]
+    lo, hi = result["block_bootstrap"]["ci95_accuracy_gain_pp"]
+    assert lo < point_gain < hi
+    assert (hi - lo) > 0.0

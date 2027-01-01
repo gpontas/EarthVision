@@ -754,13 +754,13 @@ def plot_rgb_vs_ms_disagreements(
             ax_rgb.imshow(rgb)
             ax_rgb.set_xticks([])
             ax_rgb.set_yticks([])
-            ax_rgb.set_xlabel(f"RGB (B04/B03/B02)", fontsize=8.0, labelpad=3)
+            ax_rgb.set_xlabel("RGB (B04/B03/B02)", fontsize=8.0, labelpad=3)
 
             ax_nir = fig.add_subplot(sub_gs[0, 1])
             ax_nir.imshow(nir)
             ax_nir.set_xticks([])
             ax_nir.set_yticks([])
-            ax_nir.set_xlabel(f"NIR False-Color (B08/B04/B03)", fontsize=8.0, labelpad=3)
+            ax_nir.set_xlabel("NIR False-Color (B08/B04/B03)", fontsize=8.0, labelpad=3)
 
             header_ax = fig.add_subplot(outer_gs[row, col], frameon=False)
             header_ax.set_xticks([])
