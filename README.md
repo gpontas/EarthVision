@@ -25,6 +25,10 @@ Across all three seeds, the RGB model labels 55–63 PermanentCrop patches as Ri
 ![WGS 84 map of the 282 unseen 25 km test blocks colored by mean RGB and 13-band MS CNN error rate](results/figures/spatial_block_error_map.png)
 *Mean error rate across 3 seeds for all 282 unseen test blocks (dot size = patches per block). Full per-seed numbers are in [docs/results.md](docs/results.md#spatial-block-error-analysis).*
 
+## Band ablation (unseen 25 km blocks, 3 seeds)
+
+Adding just **NIR (`B08`)** eliminates the `PermanentCrop → River` error in `EPSG:32633_26_181` (from `53–56` down to `0` across all 3 seeds; `River` F1 jumps from `87.7%` to `97.9%`). On its own, however, `RGB + NIR` is unstable across seeds (`95.0% ± 2.0%` acc; `seed 43` stopped early at epoch `8` and trailed RGB by `1.7 pp`). Dropping the three 60 m atmospheric bands (`B01, B09, B10`) matches full 13-band MS with tighter variance (**`97.2% ± 0.2%`** vs `97.1% ± 0.7%` acc, paired `+0.1 ± 0.6 pp`). See [docs/results.md](docs/results.md#band-ablation-spatial-25-km-split-3-seeds) and [band_ablation_spatial.png](results/figures/band_ablation_spatial.png).
+
 ## Try it
 
 These commands work right away without downloading the 2.1 GB EuroSAT archive (on Linux, install CPU PyTorch first — see [docs/results.md](docs/results.md#setup-docker--cli-reference)):
@@ -49,7 +53,7 @@ For training, Docker, rebuilding `test_summary.json`, and regenerating every fig
 ## Limits & how this was built
 
 - One European dataset (EuroSAT, 27,000 Sentinel-2 patches from 2015–2017); unseen 25 km blocks sit among training blocks rather than on another continent.
-- One block drives a large share of the unseen-block gain, and individual band contributions (such as NIR vs SWIR) are not yet isolated by ablation.
+- One block drives a large share of the unseen-block RGB-vs-MS gain, and red-edge/SWIR bands are tested only as a group (not individually).
 - Random Forest baselines were run on a single seed (42), and all training ran on CPU.
 
 **How this was built:** I built this project with an AI coding assistant (Google Antigravity), which wrote most of the code. I approved the design of each component and checked the results.

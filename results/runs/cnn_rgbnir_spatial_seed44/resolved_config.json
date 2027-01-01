@@ -1,0 +1,67 @@
+{
+  "run_id": "cnn_rgbnir_spatial_seed44",
+  "config": {
+    "model_family": "cnn",
+    "data_root": "data/raw/EuroSAT_MS",
+    "split_csv": "data/splits/spatial_utm25km_v1.csv",
+    "require_disjoint_groups": true,
+    "bands": [
+      "B04",
+      "B03",
+      "B02",
+      "B08"
+    ],
+    "seed": 44,
+    "output_root": "results/runs",
+    "checkpoint_root": "checkpoints",
+    "model": {
+      "type": "eurosat_cnn",
+      "params": {
+        "channels": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "convs_per_stage": 2,
+        "dropout": 0.2
+      }
+    },
+    "training": {
+      "epochs": 25,
+      "batch_size": 64,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001,
+      "min_lr": 1e-05,
+      "early_stopping_patience": 7,
+      "augment": true,
+      "device": "auto",
+      "deterministic": false
+    },
+    "io": {
+      "max_workers": 8,
+      "preload": true,
+      "num_workers": 0
+    }
+  },
+  "config_path": "configs/cnn_rgbnir_spatial.json",
+  "command": "python -m earthvision.train --config configs/cnn_rgbnir_spatial.json --seed 44",
+  "git_commit": "06a62a347a5e648aad1536851ca3b996b6333080",
+  "git_dirty": true,
+  "timestamp_utc": "2027-01-01T12:18:00.751953Z",
+  "python_version": "3.12.3",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "cpu_count": 8,
+  "device": "cpu",
+  "torch_num_threads": 4,
+  "library_versions": {
+    "numpy": "2.5.5",
+    "torch": "2.16.0+cpu",
+    "scikit_learn": "1.10.0",
+    "rasterio": "1.5.2",
+    "matplotlib": "3.11.2"
+  },
+  "checkpoint_path": "checkpoints/cnn_rgbnir_spatial_seed44/best.pt",
+  "num_parameters": 1176074,
+  "standardizer_path": "results/runs/cnn_rgbnir_spatial_seed44/standardizer.json"
+}

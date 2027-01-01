@@ -1,0 +1,61 @@
+{
+  "split_csv": "data/splits/spatial_utm25km_v1.csv",
+  "rgb_predictions_csv": "results/runs/cnn_rgb_spatial_seed44/test_predictions.csv",
+  "ms_predictions_csv": "results/runs/cnn_noatmos_spatial_seed44/test_predictions.csv",
+  "total_samples": 3994,
+  "num_blocks": 282,
+  "permanent_crop_to_river_errors_rgb": {
+    "total": 63,
+    "by_block": [
+      {
+        "spatial_group": "EPSG:32633_26_181",
+        "count": 56
+      },
+      {
+        "spatial_group": "EPSG:32633_23_182",
+        "count": 7
+      }
+    ]
+  },
+  "permanent_crop_to_river_errors_ms": {
+    "total": 0
+  },
+  "worst_block": {
+    "spatial_group": "EPSG:32633_26_181",
+    "num_samples": 112,
+    "permanent_crop_to_river_errors_rgb": 56
+  },
+  "all_blocks": {
+    "num_samples": 3994,
+    "accuracy_rgb": 0.93991,
+    "accuracy_ms": 0.972208,
+    "accuracy_gain_pp": 3.2298,
+    "permanent_crop_f1_rgb": 0.81982,
+    "permanent_crop_f1_ms": 0.92905,
+    "permanent_crop_f1_gain_pp": 10.923,
+    "river_f1_rgb": 0.879708,
+    "river_f1_ms": 0.989362,
+    "river_f1_gain_pp": 10.9653
+  },
+  "without_worst_block": {
+    "num_samples": 3882,
+    "accuracy_rgb": 0.954405,
+    "accuracy_ms": 0.972437,
+    "accuracy_gain_pp": 1.8032,
+    "permanent_crop_f1_rgb": 0.890595,
+    "permanent_crop_f1_ms": 0.909761,
+    "permanent_crop_f1_gain_pp": 1.9166,
+    "river_f1_rgb": 0.943937,
+    "river_f1_ms": 0.989362,
+    "river_f1_gain_pp": 4.5424
+  },
+  "block_bootstrap": {
+    "n_draws": 5000,
+    "seed": 0,
+    "ci95_accuracy_gain_pp": [
+      0.98,
+      6.61
+    ],
+    "note": "Whole-block bootstrap resamples spatial blocks with replacement; this interval does not include variation across training seeds."
+  }
+}

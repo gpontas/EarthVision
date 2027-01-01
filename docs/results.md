@@ -4,9 +4,9 @@ Full experimental tables, figures, methodology, setup commands, and repository l
 
 ---
 
-## Held-Out Test Results (All 16 Runs)
+## Held-Out Test Results (All 22 Runs)
 
-All metrics come directly from [`results/test_summary.json`](../results/test_summary.json). Both Stratified and Spatial 25 km CNN rows report `mean ± std` across seeds `42–44` (`n = 3`); Random Forest baselines are single-seed (`seed = 42`).
+Group means/SDs and RGB-vs-13-band comparisons come directly from [`results/test_summary.json`](../results/test_summary.json); paired ablation deltas and block-level counts come from saved `test_metrics.json`, `test_predictions.csv`, and `results/spatial_block_analysis*.json`. All CNN rows (including band ablation arms) report `mean ± std` across seeds `42–44` (`n = 3`); Random Forest baselines are single-seed (`seed = 42`).
 
 | Split | Model | Bands | Seeds | Test Accuracy | Macro F1 | MS − RGB (Acc / Macro F1) |
 |---|---|---|---|---:|---:|---:|
@@ -17,22 +17,45 @@ All metrics come directly from [`results/test_summary.json`](../results/test_sum
 | Spatial 25 km (`N = 3,994`) | Random Forest | RGB (`B04, B03, B02`) | `42` | `0.7414` | `0.7325` | — |
 | Spatial 25 km (`N = 3,994`) | Random Forest | All 13 bands | `42` | `0.8440` | `0.8375` | `+10.27 pp` / `+10.50 pp` |
 | Spatial 25 km (`N = 3,994`) | `EuroSATCNN` | RGB (`B04, B03, B02`) | `42–44` (`n=3`) | `0.9425 ± 0.0033` | `0.9400 ± 0.0035` | — |
-| Spatial 25 km (`N = 3,994`) | `EuroSATCNN` | All 13 bands | `42–44` (`n=3`) | **`0.9714 ± 0.0071`** | **`0.9704 ± 0.0073`** | **`+2.89 ± 1.03 pp` / `+3.03 ± 1.08 pp`** *(paired)* |
+| Spatial 25 km (`N = 3,994`) | `EuroSATCNN` | RGB + NIR (`4` bands) | `42–44` (`n=3`) | `0.9504 ± 0.0195` | `0.9497 ± 0.0201` | `+0.79 ± 2.23 pp` / `+0.97 ± 2.30 pp` *(paired)* |
+| Spatial 25 km (`N = 3,994`) | `EuroSATCNN` | No Atmos (`10` bands) | `42–44` (`n=3`) | **`0.9721 ± 0.0019`** | **`0.9712 ± 0.0019`** | **`+2.96 ± 0.48 pp` / `+3.12 ± 0.51 pp`** *(paired)* |
+| Spatial 25 km (`N = 3,994`) | `EuroSATCNN` | All 13 bands | `42–44` (`n=3`) | `0.9714 ± 0.0071` | `0.9704 ± 0.0073` | `+2.89 ± 1.03 pp` / `+3.03 ± 1.08 pp` *(paired)* |
 
 ![Held-out test Accuracy and Macro F1 across Random Forest and CNN models on Stratified Random and Spatial 25 km splits](../results/figures/model_comparison_test.png)
 *Figure 1. Held-out test Accuracy and Macro F1 across both splits. The y-axis is intentionally truncated (`0.65–1.02`) so `±1 SD` error bars (Stratified and Spatial 25 km CNNs, seeds `42–44`) and RGB vs MS gaps remain readable; Random Forest baselines (`seed = 42`) have no error bars.*
 
 ---
 
+## Band Ablation (Spatial 25 km Split, 3 Seeds)
+
+To isolate which Sentinel-2 bands drive the unseen-block gain, two intermediate band subsets were trained with identical architecture, hyperparameters, and seeds (`42–44`) on `spatial_utm25km_v1.csv` (`N = 3,994`): `configs/cnn_rgbnir_spatial.json` (`B04, B03, B02, B08`) and `configs/cnn_noatmos_spatial.json` (10 bands, excluding the three 60 m atmospheric bands `B01, B09, B10`).
+
+![Band ablation on unseen 25 km blocks comparing RGB, RGB+NIR, No Atmos (10 bands), and All MS (13 bands)](../results/figures/band_ablation_spatial.png)
+*Figure 2. Spatial 25 km CNN held-out test Accuracy and Macro F1 across 4 band subsets (`mean ± 1 SD`, seeds `42–44`).*
+
+| Band subset | Seed `42` (acc / best ep) | Seed `43` (acc / best ep) | Seed `44` (acc / best ep) | Mean Acc ± SD | `PermanentCrop → River` in block `181` | Total errors in block `181` (`n = 112`) |
+|---|---:|---:|---:|---:|---:|---:|
+| RGB (`3` bands) | `0.9414` (`25/25`) | `0.9462` (`25/25`) | `0.9399` (`21/25`) | `0.9425 ± 0.0033` | `56, 53, 56` | `59, 56, 63` |
+| RGB + NIR (`4` bands) | `0.9675` (`25/25`) | `0.9291` (`08/15`) | `0.9547` (`25/25`) | `0.9504 ± 0.0195` | **`0, 0, 0`** | `9, 25, 18` |
+| No Atmos (`10` bands) | `0.9740` (`25/25`) | `0.9702` (`22/25`) | `0.9722` (`24/25`) | **`0.9721 ± 0.0019`** | **`0, 0, 0`** | `18, 27, 4` |
+| All MS (`13` bands) | `0.9715` (`20/25`) | `0.9642` (`21/25`) | `0.9785` (`24/25`) | `0.9714 ± 0.0071` | **`0, 0, 0`** | `3, 2, 2` |
+
+Key observations:
+- **NIR (`B08`) eliminates the `PermanentCrop → River` confusion:** adding only `B08` drops `PermanentCrop → River` errors in `EPSG:32633_26_181` from `53–56` to **`0`** on every seed (`0, 0, 1` across the entire test set) and lifts 3-seed mean `River` F1 from `0.8768` to `0.9793` (vs `0.9867` for all 13 bands).
+- **NIR alone is unstable across seeds:** `cnn_rgbnir_spatial_seed43` early-stopped at epoch `8/15` (`0.9291`, `-1.70 pp` below RGB). Adding the red-edge and SWIR bands (`10` bands) recovers `AnnualCrop` (`0.9049 → 0.9432`), `HerbaceousVegetation` (`0.9174 → 0.9675`), `Pasture` (`0.9208 → 0.9555`), and `PermanentCrop` (`0.9015 → 0.9290`).
+- **60 m atmospheric bands (`B01, B09, B10`) add no mean accuracy gain:** paired `10b − 13b` is `+0.08 ± 0.63 pp` acc (`+0.09 ± 0.64 pp` F1), and `10b` shows lower seed-to-seed variance (`SD = 0.0019` vs `0.0071`). All three `10b` seeds yield 95% block-bootstrap CIs strictly above zero vs RGB (`[1.61, 5.62]`, `[1.12, 4.07]`, and `[0.98, 6.61] pp`; `5,000` draws, `seed = 0`, saved in [`spatial_block_analysis_noatmos_seed42.json`](../results/spatial_block_analysis_noatmos_seed42.json), [`seed43`](../results/spatial_block_analysis_noatmos_seed43.json), and [`seed44`](../results/spatial_block_analysis_noatmos_seed44.json)). There is a class-level trade-off: `13b` leads on `PermanentCrop` (`0.9567` vs `0.9290`) and `AnnualCrop` (`0.9639` vs `0.9432`), and made fewer errors inside block `EPSG:32633_26_181` (`2–3` vs `4–27` for `10b`, mostly `PermanentCrop → AnnualCrop`: `18, 25, 4`), while `10b` leads on `Pasture` (`0.9555` vs `0.9348`) and `Forest` (`0.9847` vs `0.9692`).
+
+---
+
 ## Per-Class Spectral Gain (CNN: 13-Band MS − RGB)
 
-The 13-band model's largest gains on unseen 25 km blocks are on `PermanentCrop` and `River`. NIR is a likely reason, but this comparison does not isolate individual bands.
+The 13-band model's largest gains on unseen 25 km blocks are on `PermanentCrop` and `River`. As the [band ablation above](#band-ablation-spatial-25-km-split-3-seeds) shows, adding `B08` (NIR) alone eliminates the `PermanentCrop → River` confusion and captures most of the `River` F1 gain (`0.8768 → 0.9793`).
 
 - **Largest Spatial 25 km gains (3-seed mean):** `PermanentCrop` **`+11.75 pp`**, `River` **`+10.99 pp`** (Stratified 3-seed means: `+3.11 pp` and `+3.14 pp`). **Caution:** one block (`EPSG:32633_26_181`) drives most of this jump on **every seed** — without it, the `PermanentCrop` F1 gain falls to `1.94–5.17 pp` and the `River` F1 gain falls to `4.28–5.19 pp` across seeds `42–44`.
 - **Negative Spatial 25 km deltas (3-seed mean):** `Forest` **`-1.00 pp`**, `Highway` **`-0.38 pp`**, `Pasture` **`-0.19 pp`** *(on the 3-seed Stratified CNN all 10 classes are positive, including `Forest +0.29 pp`, `Highway +0.40 pp`, `Pasture +0.83 pp`)*.
 
 ![Paired per-class F1 delta for CNN 13-band MS minus RGB on Stratified Random and Spatial 25 km test splits](../results/figures/per_class_f1_delta_test.png)
-*Figure 2. Per-class F1 delta (13-band MS minus RGB, percentage points) for `EuroSATCNN`, sorted by Spatial 25 km gain.*
+*Figure 3. Per-class F1 delta (13-band MS minus RGB, percentage points) for `EuroSATCNN`, sorted by Spatial 25 km gain.*
 
 ---
 
@@ -51,13 +74,13 @@ Reproduced from saved predictions by [`src/earthvision/block_analysis.py`](../sr
 On `seed = 42`, joining `cnn_rgb_spatial_seed42/test_predictions.csv` and `cnn_ms_spatial_seed42/test_predictions.csv` on `sample_id` gives `193` MS-right / RGB-wrong, `73` RGB-right / MS-wrong, `3,687` both right, and `41` both wrong.
 
 ![Paired True-Color RGB and NIR False-Color views of selected Spatial 25 km test disagreements](../results/figures/rgb_vs_ms_disagreements_test.png)
-*Figure 3. Selected unseen 25 km block test disagreements where 13-band MS succeeded and RGB failed (capped at 2 per true class). NIR False-Color (`B08/B04/B03`) is shown for visual contrast only and does not isolate which bands drove the model's decision. Contains modified Copernicus Sentinel data [2015–2017].*
+*Figure 4. Selected unseen 25 km block test disagreements where 13-band MS succeeded and RGB failed (capped at 2 per true class). NIR False-Color (`B08/B04/B03`) is shown for visual contrast only and does not isolate which bands drove the model's decision. Contains modified Copernicus Sentinel data [2015–2017].*
 
 ![Representative held-out test predictions across all 10 EuroSAT classes](../results/figures/representative_predictions_test.png)
-*Figure 4. Deterministic median-confidence correct held-out test patch per class from `cnn_ms_stratified_seed42`. Contains modified Copernicus Sentinel data [2015–2017].*
+*Figure 5. Deterministic median-confidence correct held-out test patch per class from `cnn_ms_stratified_seed42`. Contains modified Copernicus Sentinel data [2015–2017].*
 
 ![Single-patch prediction card for River/River_1012.tif](../results/figures/sample_prediction_card.png)
-*Figure 5. End-to-end `python -m earthvision.predict` card on held-out test patch `River/River_1012.tif` (`River`: `95.3%`, runner-up `Highway`: `4.2%`, `PermanentCrop`: `0.2%`). Contains modified Copernicus Sentinel data [2015–2017].*
+*Figure 6. End-to-end `python -m earthvision.predict` card on held-out test patch `River/River_1012.tif` (`River`: `95.3%`, runner-up `Highway`: `4.2%`, `PermanentCrop`: `0.2%`). Contains modified Copernicus Sentinel data [2015–2017].*
 
 ---
 
@@ -196,7 +219,7 @@ earthvision/
 │   ├── figures/                      # Report comparison, hero & error-map figures
 │   ├── runs/<run_id>/                # Per-run configs, metrics, predictions, confusion matrices
 │   ├── spatial_block_analysis*.json  # Block concentration & bootstrap CI outputs (seeds 42–44)
-│   └── test_summary.json             # Aggregated held-out test metrics and deltas (16 runs)
+│   └── test_summary.json             # Aggregated held-out test metrics and deltas (22 runs)
 ├── src/earthvision/                  # Installable package (splits, dataset, preprocessing,
 │                                     # models, train, evaluate, summarize, predict, visualize, block_analysis)
 ├── tests/                            # Unit and integration tests (pytest)
@@ -212,8 +235,8 @@ earthvision/
 
 - Random Forest baselines were run with a single seed (`seed = 42`), while both Stratified and Spatial 25 km CNN arms have 3 seeds (`42–44`).
 - Nearly all `PermanentCrop → River` RGB errors on unseen 25 km blocks (`53–56` of `55–63` across seeds `42–44`) come from one block (`EPSG:32633_26_181`), making the overall and per-class unseen-block gain sensitive to that block (on `seed = 43`, the 95% block-bootstrap CI crosses zero: `[-0.48, 4.99] pp`).
-- Individual band contributions (e.g., NIR vs SWIR vs atmospheric bands) have not yet been isolated by ablation.
+- Individual band contributions beyond the 4-subset ablation (`RGB`, `RGB+NIR`, `No Atmos`, `All MS`) — e.g., isolating red-edge vs SWIR bands — have not been run.
 - Three spatial `test` patches (`0.08%`) sit `<640 m` from a training patch across UTM block borders (documented in `data/splits/splits_metadata.json`).
-- Training and latency benchmarks were executed on CPU only (initial 12 runs on Windows 11 with `torch 2.15.0+cpu`; Spatial CNN seeds `43–44` in WSL 2 Linux with `torch 2.16.0+cpu`).
+- Training and latency benchmarks were executed on CPU only (`12` initial runs on Windows 11 with `torch 2.15.0+cpu`; `10` runs in WSL 2 Linux with Python `3.12.3` and `torch 2.16.0+cpu`: Spatial CNN seeds `43–44` and all `6` band-ablation runs).
 - Coverage is limited to a single European-focused dataset (patch centroids span latitude `[27.9671°, 65.2378°]`, longitude `[-20.9939°, 33.5290°]`).
 - EuroSAT assigns a single label per 64 × 64 patch; remaining MS errors commonly involve mixed land-cover patches or spectrally similar canopies (`Forest` / `Pasture`).

@@ -1154,6 +1154,171 @@ def plot_spatial_block_error_map(
     return out_path
 
 
+def plot_band_ablation_spatial(
+    summary: Mapping[str, Any],
+    output_path: Path,
+    *,
+    y_min: float = 0.88,
+    y_max: float = 1.00,
+    overwrite: bool = False,
+) -> Path:
+    """Plot spatial 25 km CNN band-ablation Accuracy and Macro F1 across band subsets.
+
+    Compares ``RGB (3)``, ``RGB + NIR (4)``, ``No Atmos (10)``, and ``All MS (13)``
+    on ``spatial_utm25km_v1.csv`` with multi-seed mean bars and ``± 1 SD`` error bars.
+
+    Args:
+        summary: Parsed dictionary loaded from ``results/test_summary.json``.
+        output_path: Destination ``.png`` path.
+        y_min: Lower y-axis limit (must satisfy ``0.0 <= y_min < y_max <= 1.1``).
+        y_max: Upper y-axis limit.
+        overwrite: When ``False``, raises ``FileExistsError`` if ``output_path`` exists.
+
+    Returns:
+        Written ``Path``.
+
+    Raises:
+        FileExistsError: If ``output_path`` exists and ``overwrite`` is ``False``.
+        ValueError: If y-limits are invalid or required spatial CNN groups are missing.
+    """
+    out_path = _check_overwrite(output_path, overwrite=overwrite)
+    if (
+        isinstance(y_min, bool)
+        or isinstance(y_max, bool)
+        or not math.isfinite(float(y_min))
+        or not math.isfinite(float(y_max))
+        or not (0.0 <= float(y_min) < float(y_max) <= 1.1)
+    ):
+        raise ValueError(f"Invalid y-axis bounds: y_min={y_min!r}, y_max={y_max!r}.")
+
+    groups = summary.get("groups")
+    if not isinstance(groups, Sequence) or isinstance(groups, (str, bytes)):
+        raise ValueError("summary must contain a 'groups' list.")
+
+    arm_specs = [
+        ("RGB\n(3 bands)\nB04, B03, B02", "rgb"),
+        ("RGB + NIR\n(4 bands)\n+ B08", "4b"),
+        ("No Atmos\n(10 bands)\nexcl. B01, B09, B10", "10b"),
+        ("All MS\n(13 bands)\nB01–B12, B8A", "ms"),
+    ]
+
+    acc_means: list[float] = []
+    acc_stds: list[float | None] = []
+    f1_means: list[float] = []
+    f1_stds: list[float | None] = []
+    labels: list[str] = []
+    seed_notes: list[str] = []
+    num_samples: int | None = None
+
+    for label, band_set in arm_specs:
+        grp = _lookup_group(
+            groups,
+            model_family="cnn",
+            model_type="eurosat_cnn",
+            band_set=band_set,
+            split_name=_SPATIAL_SPLIT_NAME,
+        )
+        grp_samples = int(grp["num_samples"])
+        if num_samples is None:
+            num_samples = grp_samples
+        elif grp_samples != num_samples:
+            raise ValueError(
+                f"Mismatched num_samples across band-ablation groups: expected {num_samples}, "
+                f"got {grp_samples} for {grp.get('group_id')}."
+            )
+        a_mean, a_std, a_n = _metric_mean_std(grp, "accuracy")
+        f_mean, f_std, _ = _metric_mean_std(grp, "macro_f1")
+        acc_means.append(a_mean)
+        acc_stds.append(a_std)
+        f1_means.append(f_mean)
+        f1_stds.append(f_std)
+        labels.append(label)
+        note = _format_group_seed_summary(grp, a_n)
+        if note not in seed_notes:
+            seed_notes.append(note)
+
+    fig = Figure(figsize=(8.6, 5.2), dpi=150)
+    FigureCanvasAgg(fig)
+    ax = fig.subplots(1, 1)
+
+    x = np.arange(len(arm_specs))
+    bar_w = 0.34
+    bars_acc = ax.bar(
+        x - bar_w / 2.0,
+        acc_means,
+        width=bar_w,
+        color=_COLOR_BLUE,
+        edgecolor="#222222",
+        linewidth=0.6,
+        label="Accuracy",
+    )
+    bars_f1 = ax.bar(
+        x + bar_w / 2.0,
+        f1_means,
+        width=bar_w,
+        color=_COLOR_ORANGE,
+        edgecolor="#222222",
+        linewidth=0.6,
+        label="Macro F1",
+    )
+
+    for bars, means, stds in ((bars_acc, acc_means, acc_stds), (bars_f1, f1_means, f1_stds)):
+        for bar, mean, std in zip(bars, means, stds):
+            cx = bar.get_x() + bar.get_width() / 2.0
+            err = 0.0
+            if std is not None:
+                err = std
+                ax.errorbar(
+                    [cx],
+                    [mean],
+                    yerr=[std],
+                    fmt="none",
+                    ecolor="#222222",
+                    elinewidth=1.0,
+                    capsize=3.5,
+                    zorder=4,
+                )
+            ax.text(
+                cx,
+                mean + err + 0.0025,
+                f"{mean:.3f}",
+                ha="center",
+                va="bottom",
+                fontsize=7.6,
+                color="#222222",
+            )
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8.4)
+    ax.set_ylim(float(y_min), float(y_max))
+    ax.set_ylabel(f"Test Score (truncated axis: {y_min:.2f}\u2013{y_max:.2f})", fontsize=9.2)
+    ax.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.55)
+    ax.set_axisbelow(True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="lower right", frameon=True, fontsize=8.8)
+
+    seed_summary = ", ".join(seed_notes)
+    fig.suptitle(
+        f"Band Ablation on Unseen 25 km Blocks (EuroSAT CNN, N = {num_samples:,})",
+        fontsize=11.8,
+        fontweight="bold",
+        y=0.96,
+    )
+    fig.text(
+        0.5,
+        0.015,
+        f"Mean \u00b1 1 sample SD {seed_summary}. All arms share identical architecture, training settings, and spatial split.",
+        ha="center",
+        fontsize=7.8,
+        color="#444444",
+    )
+    fig.subplots_adjust(left=0.10, right=0.97, top=0.87, bottom=0.20)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    return out_path
+
+
 def generate_report_figures(
     summary_path: Path,
     runs_dir: Path,
@@ -1164,23 +1329,30 @@ def generate_report_figures(
     rgb_spatial_run_id: str = "cnn_rgb_spatial_seed42",
     ms_spatial_run_id: str = "cnn_ms_spatial_seed42",
     include_hero_and_map: bool = False,
+    include_ablation: bool = False,
     split_csv: Path | None = None,
     spatial_seeds: Sequence[int] = (42, 43, 44),
     overwrite: bool = False,
 ) -> dict[str, Path]:
-    """Generate all 4 frozen-results comparison and sample-prediction figures.
+    """Generate frozen-results comparison, sample-prediction, and optional extra figures.
 
-    Validates all required input files and checks ``overwrite`` against all 4 target
+    Validates all required input files and checks ``overwrite`` against all target
     output paths before writing any figure.
 
     Args:
         summary_path: Path to ``results/test_summary.json``.
         runs_dir: Path to ``results/runs`` containing the frozen CNN run directories.
         data_dir: Root directory containing the 13-band EuroSAT GeoTIFF patches.
-        output_dir: Destination directory for the 4 generated PNG figures.
+        output_dir: Destination directory for the generated PNG figures.
         representative_run_id: Run directory under ``runs_dir`` for representative samples.
         rgb_spatial_run_id: Run directory under ``runs_dir`` for spatial RGB predictions.
         ms_spatial_run_id: Run directory under ``runs_dir`` for spatial MS predictions.
+        include_hero_and_map: When ``True``, also render ``hero_crop_vs_river.png`` and
+            ``spatial_block_error_map.png`` (requires ``split_csv``).
+        include_ablation: When ``True``, also render ``band_ablation_spatial.png``
+            (requires ``4b`` and ``10b`` spatial CNN groups in ``summary_path``).
+        split_csv: Optional path to the spatial split CSV used when ``include_hero_and_map=True``.
+        spatial_seeds: Seed sequence used for ``spatial_block_error_map.png``.
         overwrite: When ``False``, raises ``FileExistsError`` if any output PNG exists.
 
     Returns:
@@ -1225,6 +1397,8 @@ def generate_report_figures(
                 raise FileNotFoundError(f"Required spatial prediction CSV not found: {req}")
         outputs["hero_crop_vs_river"] = out_root / "hero_crop_vs_river.png"
         outputs["spatial_block_error_map"] = out_root / "spatial_block_error_map.png"
+    if include_ablation:
+        outputs["band_ablation_spatial"] = out_root / "band_ablation_spatial.png"
 
     for out_file in outputs.values():
         _check_overwrite(out_file, overwrite=overwrite)
@@ -1259,6 +1433,12 @@ def generate_report_figures(
             [runs_root / f"cnn_rgb_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds],
             [runs_root / f"cnn_ms_spatial_seed{s}" / "test_predictions.csv" for s in spatial_seeds],
             outputs["spatial_block_error_map"],
+            overwrite=overwrite,
+        )
+    if include_ablation:
+        plot_band_ablation_spatial(
+            summary,
+            outputs["band_ablation_spatial"],
             overwrite=overwrite,
         )
     return outputs
@@ -1317,6 +1497,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also generate hero_crop_vs_river.png and spatial_block_error_map.png.",
     )
     parser.add_argument(
+        "--include-ablation",
+        action="store_true",
+        help="Also generate band_ablation_spatial.png (requires 4b and 10b spatial CNN groups).",
+    )
+    parser.add_argument(
         "--split-csv",
         type=Path,
         default=Path("data/splits/spatial_utm25km_v1.csv"),
@@ -1343,6 +1528,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         rgb_spatial_run_id=args.rgb_spatial_run_id,
         ms_spatial_run_id=args.ms_spatial_run_id,
         include_hero_and_map=args.include_hero_and_map,
+        include_ablation=args.include_ablation,
         split_csv=args.split_csv if args.include_hero_and_map else None,
         overwrite=args.overwrite,
     )

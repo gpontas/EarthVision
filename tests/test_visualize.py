@@ -17,6 +17,7 @@ from earthvision.splits import ALL_BANDS, CLASS_NAMES, CLASS_TO_IDX, RGB_BANDS, 
 from earthvision.visualize import (
     generate_report_figures,
     main,
+    plot_band_ablation_spatial,
     plot_hero_crop_vs_river,
     plot_model_comparison,
     plot_per_class_f1_delta,
@@ -550,6 +551,7 @@ class TestGenerateReportFiguresAndCli:
         assert not (out_dir / "model_comparison_test.png").exists()
         assert not (out_dir / "per_class_f1_delta_test.png").exists()
         assert not (out_dir / "representative_predictions_test.png").exists()
+        assert not (out_dir / "band_ablation_spatial.png").exists()
         assert blocker.read_bytes() == b"existing"
 
         rc = main(
@@ -578,6 +580,57 @@ class TestGenerateReportFiguresAndCli:
             assert fig_file.is_file()
             assert fig_file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
             assert name in stdout
+        assert not (out_dir / "band_ablation_spatial.png").exists()
+
+    def test_cli_include_ablation_generates_fifth_figure(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        summary_path, runs_dir, data_dir = self._build_report_fixture(tmp_path)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        for band_set, acc, f1, std in (
+            ("4b", 0.950, 0.949, 0.019),
+            ("10b", 0.972, 0.971, 0.002),
+        ):
+            summary["groups"].append(
+                {
+                    "group_id": f"cnn_eurosat_cnn_{band_set}_spatial_utm25km_v1",
+                    "model_family": "cnn",
+                    "model_type": "eurosat_cnn",
+                    "band_set": band_set,
+                    "split_csv": "data/splits/spatial_utm25km_v1.csv",
+                    "num_samples": 3994,
+                    "seeds": [42, 43, 44],
+                    "metrics": {
+                        "accuracy": {"n": 3, "mean": acc, "std": std},
+                        "macro_f1": {"n": 3, "mean": f1, "std": std},
+                    },
+                    "per_class_f1": {},
+                }
+            )
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+        out_dir = tmp_path / "figures_ablation"
+        rc = main(
+            [
+                "--summary",
+                str(summary_path),
+                "--runs-dir",
+                str(runs_dir),
+                "--data-dir",
+                str(data_dir),
+                "--output-dir",
+                str(out_dir),
+                "--include-ablation",
+                "--overwrite",
+            ]
+        )
+        assert rc == 0
+        ablation_png = out_dir / "band_ablation_spatial.png"
+        assert ablation_png.is_file()
+        assert ablation_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        assert "band_ablation_spatial.png" in capsys.readouterr().out
 
     def test_missing_input_raises_file_not_found(self, tmp_path: Path) -> None:
         summary_path, runs_dir, data_dir = self._build_report_fixture(tmp_path)
@@ -734,3 +787,65 @@ class TestHeroAndSpatialErrorMap:
             plot_spatial_block_error_map(
                 split_csv, [rgb_csv_1], [short_ms], tmp_path / "mismatch.png"
             )
+
+
+class TestPlotBandAblationSpatial:
+    def test_plots_four_spatial_arms_and_enforces_overwrite(self, tmp_path: Path) -> None:
+        summary = _make_synthetic_summary()
+        for band_set, acc, f1, std in (
+            ("4b", 0.950, 0.949, 0.019),
+            ("10b", 0.972, 0.971, 0.002),
+        ):
+            summary["groups"].append(
+                {
+                    "group_id": f"cnn_eurosat_cnn_{band_set}_spatial_utm25km_v1",
+                    "model_family": "cnn",
+                    "model_type": "eurosat_cnn",
+                    "band_set": band_set,
+                    "split_csv": "data/splits/spatial_utm25km_v1.csv",
+                    "num_samples": 3994,
+                    "seeds": [42, 43, 44],
+                    "metrics": {
+                        "accuracy": {"n": 3, "mean": acc, "std": std},
+                        "macro_f1": {"n": 3, "mean": f1, "std": std},
+                    },
+                    "per_class_f1": {},
+                }
+            )
+        out_png = tmp_path / "ablation.png"
+        plot_band_ablation_spatial(summary, out_png, y_min=0.70, y_max=1.02)
+        assert out_png.is_file()
+        assert out_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+        with pytest.raises(FileExistsError, match="already exists"):
+            plot_band_ablation_spatial(summary, out_png, overwrite=False)
+        plot_band_ablation_spatial(summary, out_png, y_min=0.70, y_max=1.02, overwrite=True)
+
+    def test_rejects_missing_ablation_group_and_bad_ylim(self, tmp_path: Path) -> None:
+        summary = _make_synthetic_summary()
+        with pytest.raises(ValueError, match="Expected exactly 1 summary group"):
+            plot_band_ablation_spatial(summary, tmp_path / "missing.png")
+        with pytest.raises(ValueError, match="Invalid y-axis bounds"):
+            plot_band_ablation_spatial(summary, tmp_path / "bad_y.png", y_min=0.95, y_max=0.90)
+
+    def test_rejects_mismatched_num_samples(self, tmp_path: Path) -> None:
+        summary = _make_synthetic_summary()
+        for band_set, n_samples in (("4b", 3994), ("10b", 4000)):
+            summary["groups"].append(
+                {
+                    "group_id": f"cnn_eurosat_cnn_{band_set}_spatial_utm25km_v1",
+                    "model_family": "cnn",
+                    "model_type": "eurosat_cnn",
+                    "band_set": band_set,
+                    "split_csv": "data/splits/spatial_utm25km_v1.csv",
+                    "num_samples": n_samples,
+                    "seeds": [42, 43, 44],
+                    "metrics": {
+                        "accuracy": {"n": 3, "mean": 0.96, "std": 0.01},
+                        "macro_f1": {"n": 3, "mean": 0.95, "std": 0.01},
+                    },
+                    "per_class_f1": {},
+                }
+            )
+        with pytest.raises(ValueError, match="Mismatched num_samples"):
+            plot_band_ablation_spatial(summary, tmp_path / "mismatch_n.png")
